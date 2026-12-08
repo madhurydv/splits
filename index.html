@@ -82,14 +82,37 @@ label.drop input{position:absolute;opacity:0;width:1px;height:1px}
   </div>
 </header>
 
+<style>
+.tut{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:clamp(24px,4vw,56px);align-items:start}
+.tut h2{font-size:clamp(28px,4vw,40px)}
+.tut .intro p{color:var(--mut);margin:12px 0 0;max-width:30em}
+.tut ol{list-style:none;margin:0;padding:0;counter-reset:s}
+.tut li{counter-increment:s;display:grid;grid-template-columns:44px minmax(0,1fr);gap:4px 16px;padding:16px 0;border-top:1px solid var(--line)}
+.tut li:first-child{border-top:3px solid var(--ink)}
+.tut li::before{content:counter(s);grid-row:span 2;width:44px;height:44px;border-radius:50%;background:var(--hot);color:var(--deep);display:grid;place-items:center;font-weight:900;font-size:19px}
+.tut a{color:var(--ink);font-weight:700}.tut li b{font-size:17px}.tut li p{margin:0;color:var(--mut);font-size:15px}
+.crumb{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px;grid-column:2}
+.crumb span{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:4px 10px;font-size:14px;font-weight:700;color:var(--ink)}
+.crumb i{font-style:normal;color:var(--mut)}
+.tip{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;font-size:15px;margin-top:18px}
+@media(max-width:760px){.tut{grid-template-columns:1fr}}
+</style>
 <section class="band" id="howto">
-  <div class="wrap">
-    <div class="how">
-      <div><b>1. Ask Strava for your archive</b><p>On strava.com: Settings → My Account → Download or Delete Your Account → Request your archive.</p></div>
-      <div><b>2. Wait for the email</b><p>Strava emails a ZIP link, usually within a few hours. If the ZIP is huge, unzip it and use only activities.csv.</p></div>
-      <div><b>3. Drop it above</b><p>Your recap builds right here in the browser. Pick a year and a sport, then download the cards you like.</p></div>
+  <div class="wrap tut">
+    <div class="intro">
+      <h2>How to get your Strava ZIP</h2>
+      <p>Strava bundles everything you've recorded into one archive and emails you a download link. It takes two minutes to request and usually arrives within a few hours.</p>
+      <div class="tip"><b>Before you start:</b> the link goes to the email on your Strava account, so make sure you can open that inbox. The export is only on Strava's website, not in the app. On a phone, use your browser.</div>
+      <p class="note">Why not just a username? Strava doesn't let other apps look people up or show anyone's data except to that person, so your own export is the private way in. Splits isn't affiliated with Strava.</p>
     </div>
-    <p class="note">Why not just a username? Strava doesn't let other apps look people up or show anyone's data except to that person, so your own export is the private way in. Splits isn't affiliated with Strava.</p>
+    <ol>
+      <li><b>Log in on strava.com</b><p>Open <a href="https://www.strava.com/account">strava.com</a> in a browser and sign in.</p></li>
+      <li><b>Open your account settings</b><p>Hover over or tap your profile picture in the top right, then choose Settings and My Account.</p><div class="crumb"><span>Profile picture</span><i>→</i><span>Settings</span><i>→</i><span>My Account</span></div></li>
+      <li><b>Find the download option</b><p>Scroll to the bottom of My Account and click "Get Started" under Download or Delete Your Account. Nothing gets deleted. Downloading is a separate step.</p><div class="crumb"><span>Download or Delete Your Account</span><i>→</i><span>Get Started</span></div></li>
+      <li><b>Request your archive</b><p>On the next page, click "Request your archive" under the download section. Don't touch the delete section.</p><div class="crumb"><span>Request your archive</span></div></li>
+      <li><b>Wait for the email</b><p>Strava emails you a download link, usually within a few hours. Download the ZIP it links to.</p></li>
+      <li><b>Drop it here</b><p>Drag the ZIP into the box at the top of this page. If it's very large (lots of GPS files), unzip it and drop only <strong>activities.csv</strong>. It's much faster and has everything Splits needs.</p></li>
+    </ol>
   </div>
 </section>
 
