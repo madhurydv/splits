@@ -247,7 +247,6 @@ ul.stand{list-style:none;padding:0;margin:0}ul.stand li{padding:8px 0;border-bot
 .card .tr8 span{border:.6cqw solid currentColor;border-radius:99px;padding:1.6cqw 3.4cqw;font-size:3.8cqw;font-weight:800}
 .card .delta{font-size:24cqw;font-weight:900;letter-spacing:-.06em;line-height:.9;color:var(--a)}
 .card footer{position:absolute;left:8cqw;right:8cqw;bottom:5cqw;display:flex;justify-content:space-between;font-size:3.5cqw;font-weight:800;opacity:.85}
-.card footer span:last-child{opacity:1}
 .slide.cur .card{animation:pop .35s ease-out}
 @keyframes pop{from{transform:scale(.96)}to{transform:none}}
 .ov{position:fixed;inset:0;background:#000c;display:grid;place-items:center;padding:20px;z-index:10}
@@ -594,7 +593,7 @@ const PAL = [['#ff5a36', '#1a0b06', '#fff6e0'], ['#12261f', '#e9ffd6', '#c6ff3d'
 const yl = () => S.year === 'all' ? 'All time' : String(S.year);
 function card(p, inner, title) {
   const [g, i, a] = PAL[p % PAL.length];
-  return `<article class="card" data-title="${esc(title)}" style="--g:${g};--i:${i};--a:${a}"><i class="pin a"></i><i class="pin b"></i>${inner}<footer><span>Splits · ${yl()}</span><span>Madhur made this</span></footer></article>`;
+  return `<article class="card" data-title="${esc(title)}" style="--g:${g};--i:${i};--a:${a}"><i class="pin a"></i><i class="pin b"></i>${inner}<footer><span>Splits · ${yl()}</span></footer></article>`;
 }
 const st = (big, lab) => `<div class="st"><b>${big}</b><span>${lab}</span></div>`;
 const row = (b, em, span) => `<div class="r"><b>${b}</b><em>${em}</em>${span ? `<span>${span}</span>` : ''}</div>`;
