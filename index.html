@@ -1,0 +1,911 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Splits: Year in Sport</title>
+<meta name="claude:search" content="A year-in-review maker for runners, cyclists and swimmers: drop in a Strava data export and get a swipeable story of colourful recap cards with totals, longest efforts, best efforts, monthly chart, streaks and badges. Cards download as images with a watermark, and friends can combine exported summary files into a crew leaderboard. Styled like race bibs, similar to a Spotify Wrapped for sport.">
+<style>
+/* VOICE: loud, celebratory finish-line energy, short punchy copy.
+   IDEA: a race bib and finisher's card — every recap card is a pinned bib.
+   PICTURE: a big pinned race bib with the year as the bib number.
+   COLOUR and TYPE: start-line orange, ink black, lime, pink, indigo fields; heavy system sans so exports match the screen.
+   LAYOUT: orange hero with upload + bib, then the story reel, then the crew board. */
+:root{color-scheme:light dark;--bg:light-dark(#fbfaf7,#141210);--ink:light-dark(#1a0b06,#f5efe9);--mut:light-dark(#6b5f58,#b8ada5);--line:light-dark(#e6e0d9,#2e2824);--panel:light-dark(#ffffff,#1d1916);--hot:#ff5a36;--deep:#1a0b06}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.05;text-wrap:balance;margin:0;font-weight:900;letter-spacing:-.02em}
+.band{padding:clamp(28px,4vw,64px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+button,select,input{font:inherit;font-size:16px}
+.btn{min-height:44px;padding:10px 18px;border-radius:999px;border:2px solid currentColor;background:transparent;color:inherit;font-weight:700;cursor:pointer}
+.btn.solid{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn:focus-visible,select:focus-visible,input:focus-visible,.chip:focus-visible,label.drop:focus-within{outline:3px solid #2b6cff;outline-offset:2px}
+.btn[disabled]{opacity:.45;cursor:default}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.hero{background:var(--hot);color:var(--deep)}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:clamp(24px,4vw,56px);align-items:center}
+.brand{font-weight:900;font-size:20px;letter-spacing:-.02em;margin-bottom:28px;display:flex;gap:10px;align-items:center}
+.brand i{width:14px;height:14px;border-radius:50%;background:var(--deep);box-shadow:20px 0 0 var(--deep)}
+.hero h1{font-size:clamp(34px,5vw,52px)}
+.hero p.lede{font-size:17px;max-width:34em;margin:16px 0 24px}
+label.drop{display:flex;flex-direction:column;gap:6px;border:3px dashed var(--deep);border-radius:20px;padding:22px;cursor:pointer;background:#ffffff26;transition:background .2s}
+label.drop.over,label.drop:hover{background:#ffffff55}
+label.drop b{font-size:19px}label.drop span{font-size:14px}
+label.drop input{position:absolute;opacity:0;width:1px;height:1px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.hero .row{margin-top:14px}
+.err{background:var(--deep);color:#fff;border-radius:12px;padding:10px 14px;margin-top:12px;font-size:15px}
+.bibfig svg{width:100%;height:auto;display:block;filter:drop-shadow(0 18px 24px #6b1c0855)}
+.how{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.how div{border-top:3px solid var(--ink);padding-top:12px}
+.how b{display:block;font-size:17px;margin-bottom:4px}.how p{margin:0;color:var(--mut);font-size:15px}
+.note{color:var(--mut);font-size:14px;margin-top:20px}
+@media(max-width:760px){.hero .wrap{grid-template-columns:1fr}.bibfig{order:-1;max-width:340px}.how{grid-template-columns:1fr}}
+</style>
+<header class="hero band" id="top">
+  <div class="wrap">
+    <div>
+      <div class="brand"><i></i><span style="margin-left:22px">Splits</span></div>
+      <h1>Your year in sport, pinned on like a race bib.</h1>
+      <p class="lede">Drop in your Strava export and get a swipeable recap of every run, jog, ride and swim, ready to share as images. No sign-up, and nothing leaves your device.</p>
+      <label class="drop" id="drop">
+        <b>Drop your Strava export here</b>
+        <span>The ZIP from Strava, or just the <strong>activities.csv</strong> inside it (faster for big archives)</span>
+        <input type="file" id="file" accept=".zip,.csv,application/zip,text/csv">
+      </label>
+      <div class="row"><button class="btn" id="demo" type="button">Try it with sample data</button><span id="loadMsg" style="font-size:14px"></span></div>
+      <div class="err hide" id="err" role="alert"></div>
+    </div>
+    <figure class="bibfig" style="margin:0">
+      <svg viewBox="0 0 420 360" role="img" aria-label="A race bib pinned at four corners with the year printed as the bib number">
+        <defs><linearGradient id="bg1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#f1ece6"/></linearGradient></defs>
+        <g transform="rotate(-4 210 180)">
+          <rect x="34" y="40" width="352" height="270" rx="18" fill="#c43e1f" opacity=".35" transform="translate(8 12)"/>
+          <rect x="34" y="40" width="352" height="270" rx="18" fill="url(#bg1)"/>
+          <rect x="34" y="40" width="352" height="64" rx="18" fill="#1a0b06"/><rect x="34" y="84" width="352" height="20" fill="#1a0b06"/>
+          <text x="210" y="82" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="900" font-size="24" fill="#fff" letter-spacing="2">SPLITS · YEAR IN SPORT</text>
+          <text x="210" y="228" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="900" font-size="118" fill="#1a0b06" letter-spacing="-4" id="bibYear">2026</text>
+          <rect x="60" y="256" width="300" height="30" rx="6" fill="#c6ff3d"/>
+          <text x="210" y="277" text-anchor="middle" font-family="system-ui,sans-serif" font-weight="800" font-size="16" fill="#10200a">RUN · JOG · RIDE · SWIM</text>
+          <g fill="#d9d2ca"><circle cx="58" cy="122" r="7"/><circle cx="362" cy="122" r="7"/><circle cx="58" cy="290" r="7"/><circle cx="362" cy="290" r="7"/></g>
+          <g fill="none" stroke="#9aa0a6" stroke-width="4" stroke-linecap="round"><path d="M46 116c10-14 30-10 26 6"/><path d="M350 116c10-14 30-10 26 6"/><path d="M46 296c10 14 30 10 26-6"/><path d="M350 296c10 14 30 10 26-6"/></g>
+        </g>
+      </svg>
+    </figure>
+  </div>
+</header>
+
+<section class="band" id="howto">
+  <div class="wrap">
+    <div class="how">
+      <div><b>1. Ask Strava for your archive</b><p>On strava.com: Settings → My Account → Download or Delete Your Account → Request your archive.</p></div>
+      <div><b>2. Wait for the email</b><p>Strava emails a ZIP link, usually within a few hours. If the ZIP is huge, unzip it and use only activities.csv.</p></div>
+      <div><b>3. Drop it above</b><p>Your recap builds right here in the browser. Pick a year and a sport, then download the cards you like.</p></div>
+    </div>
+    <p class="note">Why not just a username? Strava doesn't let other apps look people up or show anyone's data except to that person, so your own export is the private way in. Splits isn't affiliated with Strava.</p>
+  </div>
+</section>
+
+<style>
+.recap .wrap{display:grid;gap:18px}
+.ctrls{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:end}
+.ctrls label{display:grid;gap:4px;font-size:14px;color:var(--mut);font-weight:600}
+.ctrls input,.ctrls select{min-height:44px;border:2px solid var(--line);border-radius:12px;padding:8px 12px;background:var(--panel);color:var(--ink)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-height:44px;padding:8px 16px;border-radius:999px;border:2px solid var(--line);background:var(--panel);color:var(--ink);font-weight:700;cursor:pointer}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip[disabled]{opacity:.35;cursor:default}
+.prog{display:flex;gap:4px;max-width:520px;margin:0 auto;width:100%}
+.prog i{flex:1;height:4px;border-radius:2px;background:var(--line)}.prog i.on{background:var(--hot)}
+.stage{position:relative}
+.reel{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;padding:6px calc(50% - min(170px,39vw)) 14px;scrollbar-width:none}
+.reel::-webkit-scrollbar{display:none}
+.slide{flex:0 0 min(340px,78vw);scroll-snap-align:center;container-type:inline-size}
+.nav{position:absolute;top:50%;transform:translateY(-50%);width:48px;height:48px;border-radius:50%;border:0;background:var(--ink);color:var(--bg);font-size:22px;font-weight:900;cursor:pointer;z-index:2}
+.nav.l{left:max(0px,calc(50% - min(170px,39vw) - 64px))}.nav.r{right:max(0px,calc(50% - min(170px,39vw) - 64px))}
+@media(max-width:600px){.nav{display:none}}
+.acts{justify-content:center}
+.status{text-align:center;color:var(--mut);font-size:14px;min-height:1.5em}
+.quote{text-align:center;font-size:clamp(20px,2.6vw,26px);font-weight:800;max-width:30em;margin:6px auto 0;text-wrap:balance}
+.sample{text-align:center;font-size:13px;color:var(--mut)}
+</style>
+<section class="band recap hide" id="recap">
+  <div class="wrap">
+    <div class="row" style="justify-content:space-between"><h2 style="font-size:clamp(28px,4vw,40px)">Your recap</h2><button class="btn" id="again" type="button">Load a different file</button></div>
+    <div class="ctrls">
+      <label>Name on the cards<input id="name" maxlength="30" autocomplete="off"></label>
+      <label>Year<select id="year"></select></label>
+      <div class="chips" id="sports" role="group" aria-label="Sport"></div>
+    </div>
+    <p class="sample hide" id="sampleNote">Sample data: a made-up athlete, so you can see how it works.</p>
+    <div class="prog" id="prog"></div>
+    <div class="stage">
+      <button class="nav l" id="prev" type="button" aria-label="Previous card">‹</button>
+      <div class="reel" id="reel" tabindex="0" aria-label="Recap cards"></div>
+      <button class="nav r" id="next" type="button" aria-label="Next card">›</button>
+    </div>
+    <div class="row acts">
+      <button class="btn" id="play" type="button" aria-pressed="false">▶ Play story</button>
+      <button class="btn solid" id="dlOne" type="button">Download this card</button>
+      <button class="btn hide" id="share" type="button">Share this card</button>
+      <button class="btn" id="dlVid" type="button">Download as video</button>
+      <button class="btn" id="dlAll" type="button">Download full recap (ZIP)</button>
+      <button class="btn" id="copy" type="button">Copy share text</button>
+      <button class="btn" id="crewOut" type="button">Export my crew file</button>
+    </div>
+    <div class="status" id="status" aria-live="polite"></div>
+    <p class="quote" id="quote"></p>
+  </div>
+</section>
+
+<style>
+.crew{border-top:1px solid var(--line)}
+.crew .grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,.7fr);gap:clamp(20px,3vw,40px);align-items:start}
+.crew p.sub{color:var(--mut);max-width:44em;margin:10px 0 18px}
+.crew label.drop{border-color:var(--ink);background:transparent}
+.paste{display:flex;gap:10px;margin-top:10px}.paste input{flex:1;min-height:44px;border:2px solid var(--line);border-radius:12px;padding:8px 12px;background:var(--panel);color:var(--ink)}
+.members{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+.members span{display:inline-flex;align-items:center;gap:6px;border:2px solid var(--line);border-radius:999px;padding:4px 6px 4px 14px;font-weight:700;font-size:14px}
+.members button{width:32px;height:32px;border-radius:50%;border:0;background:var(--line);color:var(--ink);cursor:pointer;font-weight:900}
+table.lb{width:100%;border-collapse:collapse;margin-top:12px}
+.lb td,.lb th{padding:10px 8px;border-bottom:1px solid var(--line);text-align:left;font-size:15px}
+.lb th{font-size:13px;color:var(--mut);font-weight:700}
+.lb td.n{text-align:right;white-space:nowrap;font-weight:800;font-variant-numeric:tabular-nums}
+.lb .bar{height:10px;border-radius:5px;background:var(--hot);min-width:4px}
+.tot{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0}
+.tot div{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px}
+.tot b{display:block;font-size:24px;font-weight:900;white-space:nowrap}.tot span{font-size:13px;color:var(--mut)}
+ul.stand{list-style:none;padding:0;margin:0}ul.stand li{padding:8px 0;border-bottom:1px solid var(--line);font-size:15px}
+.warn{font-size:14px;color:var(--mut)}
+@media(max-width:860px){.crew .grid{grid-template-columns:1fr}}
+</style>
+<section class="band crew" id="crew">
+  <div class="wrap">
+    <h2 style="font-size:clamp(28px,4vw,40px)">Crew leaderboard</h2>
+    <p class="sub">Strava no longer lets apps read club data, so crews here are opt-in: each friend makes their own recap on this page and taps "Export my crew file" (totals only, no routes or times of day). Drop everyone's files here to rank the crew.</p>
+    <div class="grid">
+      <div>
+        <label class="drop" id="cdrop"><b>Drop crew files here</b><span>One or more <strong>.json</strong> files exported from Splits</span><input type="file" id="cfile" accept=".json,application/json" multiple></label>
+        <div class="paste"><input id="pasteIn" placeholder="…or paste a crew code" aria-label="Paste a crew code"><button class="btn" id="pasteBtn" type="button">Add</button></div>
+        <div class="row" style="margin-top:10px"><button class="btn" id="addMe" type="button" disabled>Add my recap to the crew</button></div>
+        <div class="members" id="members"></div>
+        <div id="crewBoard" class="hide">
+          <div class="ctrls">
+            <label>Rank by<select id="cMetric"><option value="km">Distance</option><option value="count">Activities</option><option value="sec">Time</option><option value="elev">Elevation</option></select></label>
+            <label>Period<select id="cPeriod"></select></label>
+            <div class="chips" id="cSports" role="group" aria-label="Crew sport"></div>
+          </div>
+          <p class="warn hide" id="cWarn"></p>
+          <table class="lb"><thead><tr><th>#</th><th>Athlete</th><th style="width:38%"></th><th style="text-align:right">Total</th></tr></thead><tbody id="lbBody"></tbody></table>
+        </div>
+      </div>
+      <div id="crewSide" class="hide">
+        <div class="tot" id="cTot"></div>
+        <h3 style="font-size:20px;margin-bottom:6px">Standouts</h3>
+        <ul class="stand" id="cStand"></ul>
+        <div style="margin-top:18px;max-width:320px;container-type:inline-size" id="crewCardWrap"></div>
+        <div class="row" style="margin-top:12px"><button class="btn solid" id="dlCrew" type="button">Download crew card</button></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+.card{--g:#ff5a36;--i:#1a0b06;--a:#fff;width:100%;aspect-ratio:9/16;position:relative;overflow:hidden;border-radius:18px;background:var(--g);color:var(--i);padding:12cqw 8cqw 16cqw;display:flex;flex-direction:column;gap:3cqw;font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;line-height:1.15;box-shadow:0 14px 30px #0000002e}
+.card .pin{position:absolute;top:4.5cqw;width:3.4cqw;height:3.4cqw;border-radius:50%;background:var(--i);opacity:.22}
+.card .pin.a{left:5cqw}.card .pin.b{right:5cqw}
+.card .k{font-size:4.6cqw;font-weight:800;opacity:.85;margin:0}
+.card .t{font-size:8.6cqw;font-weight:900;letter-spacing:-.03em;margin:0;line-height:1.02}
+.card .huge{font-size:31cqw;font-weight:900;letter-spacing:-.06em;line-height:.9;margin:0;color:var(--a)}
+.card .big{font-size:21cqw;font-weight:900;letter-spacing:-.05em;line-height:.92;color:var(--a)}
+.card .big small{font-size:7cqw;letter-spacing:0;margin-left:1.5cqw;color:var(--i)}
+.card .s{font-size:4cqw;font-weight:600;opacity:.85;margin:0}
+.card .g2{display:grid;grid-template-columns:1fr 1fr;gap:3.4cqw;margin-top:auto}
+.card .st b{display:block;font-size:9cqw;font-weight:900;letter-spacing:-.03em;white-space:nowrap}
+.card .st span{font-size:3.6cqw;font-weight:700;opacity:.8}
+.card .rows{display:grid;gap:3cqw;margin-top:2cqw}
+.card .r{border-top:.6cqw solid currentColor;padding-top:2.2cqw;display:grid;grid-template-columns:1fr auto;gap:0 3cqw;align-items:baseline}
+.card .r b{font-size:4.6cqw;font-weight:900}.card .r em{font-style:normal;font-size:6.4cqw;font-weight:900;white-space:nowrap;color:var(--a)}
+.card .r span{grid-column:1/-1;font-size:3.5cqw;opacity:.8;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card .mix{display:grid;gap:3.4cqw;margin-top:3cqw}
+.card .mix .lab{display:flex;justify-content:space-between;font-size:4.4cqw;font-weight:900}
+.card .mix .tr{height:5cqw;border-radius:3cqw;background:#00000022;margin-top:1.4cqw;overflow:hidden}
+.card .mix .tr i{display:block;height:100%;background:var(--a);border-radius:3cqw}
+.card .mix .sub{font-size:3.4cqw;opacity:.8;font-weight:600;margin-top:1cqw}
+.card .bars{display:grid;grid-template-columns:repeat(12,1fr);gap:1.4cqw;align-items:end;height:62cqw;margin-top:auto}
+.card .bars div{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;gap:1.4cqw}
+.card .bars i{display:block;width:100%;border-radius:1.4cqw 1.4cqw .4cqw .4cqw;background:var(--i);opacity:.28;min-height:.8cqw}
+.card .bars div.on i{opacity:1;background:var(--a)}
+.card .bars b{font-size:3.2cqw;font-weight:800}
+.card .fun{display:grid;gap:4cqw;margin-top:3cqw}
+.card .fun b{display:block;font-size:12cqw;font-weight:900;letter-spacing:-.04em;line-height:.95;color:var(--a)}
+.card .fun span{font-size:4cqw;font-weight:700}
+.card .bd{display:grid;grid-template-columns:1fr 1fr;gap:2cqw;margin-top:2cqw}
+.card .bd div{border:.5cqw solid currentColor;border-radius:2.4cqw;padding:1.6cqw 2.2cqw;font-size:3.3cqw;font-weight:800;line-height:1.1}
+.card .bd div.got{background:var(--a);color:var(--g);border-color:var(--a)}
+.card .bd div:not(.got){opacity:.38}
+.card .qt{font-size:9.4cqw;font-weight:900;letter-spacing:-.03em;line-height:1.05;margin:auto 0 0}
+.card .bibno{margin-top:auto;background:var(--a);color:var(--i);border-radius:4cqw;padding:4cqw 5cqw;display:flex;justify-content:space-between;align-items:center;font-weight:900}
+.card .bibno b{font-size:15cqw;letter-spacing:-.05em;line-height:1}.card .bibno span{font-size:3.6cqw;text-align:right;max-width:40%}
+.card .lbr{display:grid;grid-template-columns:7cqw 1fr auto;gap:2cqw;align-items:baseline;border-top:.5cqw solid currentColor;padding-top:1.8cqw;font-size:4.2cqw;font-weight:800}
+.card .lbr em{font-style:normal;font-weight:900;white-space:nowrap}
+.card .lbr span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card .cal{display:grid;grid-template-columns:repeat(3,1fr);gap:2.2cqw 3cqw;margin-top:auto}
+.card .cal b{font-size:3.2cqw;font-weight:800}
+.card .cal .g{display:grid;grid-template-columns:repeat(7,1fr);gap:.55cqw;margin-top:.8cqw}
+.card .cal .g i{aspect-ratio:1;border-radius:.6cqw;background:var(--i);opacity:.14}
+.card .cal .g i.e{visibility:hidden}
+.card .cal .g i.l1{background:var(--a);opacity:.4}.card .cal .g i.l2{background:var(--a);opacity:.62}.card .cal .g i.l3{background:var(--a);opacity:.84}.card .cal .g i.l4{background:var(--a);opacity:1}
+.card .tr8{display:flex;flex-wrap:wrap;gap:2cqw;margin-top:auto}
+.card .tr8 span{border:.6cqw solid currentColor;border-radius:99px;padding:1.6cqw 3.4cqw;font-size:3.8cqw;font-weight:800}
+.card .delta{font-size:24cqw;font-weight:900;letter-spacing:-.06em;line-height:.9;color:var(--a)}
+.card footer{position:absolute;left:8cqw;right:8cqw;bottom:5cqw;display:flex;justify-content:space-between;font-size:3.5cqw;font-weight:800;opacity:.85}
+.card footer span:last-child{opacity:1}
+.slide.cur .card{animation:pop .35s ease-out}
+@keyframes pop{from{transform:scale(.96)}to{transform:none}}
+.ov{position:fixed;inset:0;background:#000c;display:grid;place-items:center;padding:20px;z-index:10}
+.ov div{max-width:420px;width:100%;text-align:center;color:#fff}
+.ov img{width:100%;border-radius:12px;display:block;margin:12px 0}
+</style>
+<footer class="band" style="border-top:1px solid var(--line);color:var(--mut);font-size:14px">
+  <div class="wrap">Splits runs entirely in your browser. Files never leave your device. Not affiliated with or endorsed by Strava. Madhur made this.</div>
+</footer>
+<div class="ov hide" id="ov" role="dialog" aria-modal="true" aria-label="Save image"><div><b id="ovMsg">Long-press or right-click the image to save it.</b><img id="ovImg" alt="Recap card image"><button class="btn" style="color:#fff" id="ovClose" type="button">Close</button></div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/dist/html-to-image.js"></script>
+<script>
+/* ===== Splits engine: parse a Strava export, compute a year recap ===== */
+const SPORT_LABEL = { all: 'All sports', run: 'Running', jog: 'Jogging', ride: 'Cycling', swim: 'Swimming' };
+const JOG_PACE = 420; // runs slower than 7:00 /km count as jogs
+const MON = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+function parseCSV(text) {
+  const rows = []; let row = [], f = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; }
+      else f += c;
+    } else if (c === '"') q = true;
+    else if (c === ',') { row.push(f); f = ''; }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && text[i + 1] === '\n') i++;
+      row.push(f); f = ''; if (row.length > 1 || row[0] !== '') rows.push(row); row = [];
+    } else f += c;
+  }
+  if (f !== '' || row.length) { row.push(f); rows.push(row); }
+  return rows;
+}
+
+function num(v) {
+  if (v == null) return NaN;
+  v = String(v).trim(); if (!v) return NaN;
+  v = /^-?\d+,\d+$/.test(v) ? v.replace(',', '.') : v.replace(/,/g, '');
+  return parseFloat(v);
+}
+
+function parseDate(s) {
+  s = String(s || '').trim();
+  const m = /^([A-Za-z]{3})[A-Za-z]*\.? (\d{1,2}), (\d{4}),? (\d{1,2}):(\d{2}):(\d{2})\s*([AaPp][Mm])?/.exec(s);
+  if (m && MON[m[1].toLowerCase()] != null) {
+    let h = +m[4]; const ap = (m[7] || '').toUpperCase();
+    if (ap === 'PM' && h < 12) h += 12; if (ap === 'AM' && h === 12) h = 0;
+    return new Date(Date.UTC(+m[3], MON[m[1].toLowerCase()], +m[2], h, +m[5], +m[6]));
+  }
+  if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(s)) {
+    const d = new Date(s.replace(' ', 'T') + (/[zZ]|[+-]\d{2}:?\d{2}$/.test(s) ? '' : 'Z'));
+    return isNaN(d) ? null : d;
+  }
+  const d = new Date(s); return isNaN(d) ? null : d;
+}
+
+function sportOf(type) {
+  const t = String(type || '').toLowerCase();
+  if (t.includes('swim')) return 'swim';
+  if (t.includes('ride') || t.includes('cycl') || t.includes('bike') || t.includes('velomobile') || t.includes('handcycle')) return 'ride';
+  if (t.includes('run')) return 'run';
+  return null;
+}
+
+function parseActivities(text) {
+  const rows = parseCSV(text.replace(/^﻿/, ''));
+  if (rows.length < 2) throw new Error('That file has no activities in it.');
+  const head = rows[0].map(h => h.trim().toLowerCase());
+  const all = n => head.reduce((a, h, i) => (h === n ? a.concat(i) : a), []);
+  const one = n => all(n)[0];
+  const iDate = one('activity date'), iType = one('activity type');
+  if (iDate == null || iType == null) throw new Error("This doesn't look like Strava's activities.csv (couldn't find the date and type columns).");
+  const dists = all('distance'), elapsed = all('elapsed time');
+  const iName = one('activity name'), iId = one('activity id'), iMov = one('moving time');
+  const iElev = one('elevation gain'), iCal = one('calories'), iGear = one('activity gear');
+  const out = [];
+  for (let r = 1; r < rows.length; r++) {
+    const row = rows[r], sport = sportOf(row[iType]), date = parseDate(row[iDate]);
+    if (!sport || !date) continue;
+    let dist;
+    if (dists.length > 1) dist = num(row[dists[dists.length - 1]]);
+    if (!(dist >= 0)) {
+      const v = num(row[dists[0]]);
+      dist = sport === 'swim' && v > 30 ? v : v * 1000;
+    }
+    let mov = iMov != null ? num(row[iMov]) : NaN;
+    if (!(mov > 0)) mov = num(row[elapsed[elapsed.length - 1]]);
+    if (!(mov > 0)) mov = 0;
+    const a = {
+      id: iId != null ? row[iId] : String(r), name: (iName != null ? row[iName] : '') || 'Untitled', type: row[iType],
+      sport, date, dist: dist > 0 ? dist : 0, sec: mov, elev: num(row[iElev]) || 0, cal: num(row[iCal]) || 0,
+      gear: iGear != null ? String(row[iGear] || '').trim() : ''
+    };
+    a.jog = sport === 'run' && a.dist > 500 && a.sec / (a.dist / 1000) > JOG_PACE;
+    out.push(a);
+  }
+  if (!out.length) throw new Error('No runs, rides or swims found in that file.');
+  return out.sort((x, y) => x.date - y.date);
+}
+
+const inSport = (a, s) => s === 'all' || (s === 'jog' ? a.jog : a.sport === s);
+const yearsOf = acts => [...new Set(acts.map(a => a.date.getFullYear()))].sort((a, b) => b - a);
+const dayKey = d => d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+const keyToDate = k => new Date(Math.floor(k / 10000), Math.floor(k / 100) % 100 - 1, k % 100);
+
+function computeRecap(allActs, year, sport) {
+  const yearActs = allActs.filter(a => year === 'all' || a.date.getFullYear() === year);
+  const L = yearActs.filter(a => inSport(a, sport));
+  if (!L.length) return null;
+  const R = { year, sport, count: L.length };
+  R.km = L.reduce((s, a) => s + a.dist, 0) / 1000;
+  R.sec = L.reduce((s, a) => s + a.sec, 0);
+  R.elev = L.reduce((s, a) => s + a.elev, 0);
+  R.cal = L.reduce((s, a) => s + a.cal, 0);
+  const days = [...new Set(L.map(a => dayKey(a.date)))].sort((a, b) => a - b);
+  R.activeDays = days.length;
+
+  // sport mix (always from the whole year, supported sports)
+  R.mix = ['run', 'ride', 'swim'].map(s => {
+    const xs = yearActs.filter(a => a.sport === s);
+    return { s, count: xs.length, km: xs.reduce((t, a) => t + a.dist, 0) / 1000, sec: xs.reduce((t, a) => t + a.sec, 0) };
+  }).filter(m => m.count).sort((a, b) => b.sec - a.sec);
+  R.jogs = yearActs.filter(a => a.jog).length;
+
+  // longest per sport
+  const maxBy = (xs, f) => xs.reduce((b, a) => (!b || f(a) > f(b) ? a : b), null);
+  R.longest = ['run', 'ride', 'swim'].map(s => maxBy(L.filter(a => a.sport === s), a => a.dist)).filter(Boolean);
+  R.longestTime = maxBy(L, a => a.sec);
+
+  // personal bests (estimated from whole-activity average pace)
+  const runs = L.filter(a => a.sport === 'run' && a.dist > 0 && a.sec > 0);
+  const buckets = [['5K', 5000, 4800, 5600], ['10K', 10000, 9600, 11000], ['Half marathon', 21097.5, 20800, 22500], ['Marathon', 42195, 41800, 44000]];
+  R.prs = [];
+  for (const [label, d, lo, hi] of buckets) {
+    const best = maxBy(runs.filter(a => a.dist >= lo && a.dist <= hi), a => a.dist / a.sec);
+    if (best) R.prs.push({ label, time: d / (best.dist / best.sec), act: best });
+  }
+  const ultra = maxBy(runs.filter(a => a.dist > 44000), a => a.dist);
+  if (ultra) R.prs.push({ label: 'Ultra', dist: ultra.dist, act: ultra });
+  const rides = L.filter(a => a.sport === 'ride' && a.dist >= 20000 && a.sec > 0);
+  R.fastRide = maxBy(rides, a => a.dist / a.sec);
+  const swims = L.filter(a => a.sport === 'swim' && a.dist >= 400 && a.sec > 0);
+  R.fastSwim = maxBy(swims, a => a.dist / a.sec);
+  R.climb = maxBy(L.filter(a => a.elev > 0), a => a.elev);
+
+  // months
+  R.months = MONTHS.map(() => ({ km: 0, count: 0, sec: 0 }));
+  for (const a of L) { const m = R.months[a.date.getMonth()]; m.km += a.dist / 1000; m.count++; m.sec += a.sec; }
+  const metric = R.km > 0 ? 'km' : 'sec';
+  R.monthMetric = metric;
+  R.bestMonth = R.months.reduce((b, m, i) => (m[metric] > R.months[b][metric] ? i : b), 0);
+  R.activeMonths = R.months.filter(m => m.count).length;
+
+  // milestones
+  R.milestones = [];
+  let cum = 0, ti = 0; const marks = [100, 250, 500, 1000, 2000, 3000, 5000, 10000];
+  for (const a of L) {
+    cum += a.dist / 1000;
+    while (ti < marks.length && cum >= marks[ti]) { R.milestones.push({ km: marks[ti], date: a.date }); ti++; }
+  }
+  R.first = L[0];
+  const weeks = {};
+  for (const a of L) {
+    const d = new Date(a.date.getFullYear(), a.date.getMonth(), a.date.getDate());
+    d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+    const k = dayKey(d); weeks[k] = (weeks[k] || 0) + a.dist / 1000;
+  }
+  const wk = Object.entries(weeks).sort((a, b) => b[1] - a[1])[0];
+  R.bigWeek = wk ? { start: keyToDate(+wk[0]), km: wk[1] } : null;
+  const dayKm = {};
+  for (const a of L) { const k = dayKey(a.date); dayKm[k] = (dayKm[k] || 0) + a.dist / 1000; }
+  const bd = Object.entries(dayKm).sort((a, b) => b[1] - a[1])[0];
+  R.bigDay = bd ? { date: keyToDate(+bd[0]), km: bd[1] } : null;
+
+  // habits
+  let best = 1, run = 1, bestEnd = days[0];
+  for (let i = 1; i < days.length; i++) {
+    const gap = Math.round((keyToDate(days[i]) - keyToDate(days[i - 1])) / 864e5);
+    run = gap === 1 ? run + 1 : 1;
+    if (run > best) { best = run; bestEnd = days[i]; }
+  }
+  R.streak = best; R.streakEnd = keyToDate(bestEnd);
+  const wd = [0, 0, 0, 0, 0, 0, 0]; L.forEach(a => wd[a.date.getDay()]++);
+  R.favDay = DAYS[wd.indexOf(Math.max(...wd))];
+  const slots = { Morning: 0, Afternoon: 0, Evening: 0, Night: 0 };
+  let early = 0, late = 0, weekend = 0;
+  for (const a of L) {
+    const h = a.date.getHours();
+    slots[h >= 5 && h < 12 ? 'Morning' : h >= 12 && h < 17 ? 'Afternoon' : h >= 17 && h < 21 ? 'Evening' : 'Night']++;
+    if (h >= 4 && h < 7) early++;
+    if (h >= 21 || h < 4) late++;
+    if (a.date.getDay() === 0 || a.date.getDay() === 6) weekend++;
+  }
+  R.favSlot = Object.entries(slots).sort((a, b) => b[1] - a[1])[0][0];
+  R.early = early; R.late = late; R.weekendShare = weekend / L.length;
+
+  // calendar heatmap (single year only)
+  if (year !== 'all') { R.heat = {}; for (const a of L) { const k = dayKey(a.date); R.heat[k] = (R.heat[k] || 0) + (a.dist > 0 ? a.dist / 1000 : a.sec / 600); } }
+
+  // year over year
+  if (year !== 'all') {
+    const P = allActs.filter(a => a.date.getFullYear() === year - 1 && inSport(a, sport));
+    if (P.length) R.yoy = { year: year - 1, count: P.length, km: P.reduce((s, a) => s + a.dist, 0) / 1000, sec: P.reduce((s, a) => s + a.sec, 0) };
+  }
+
+  // gear
+  const gm = {};
+  for (const a of L) if (a.gear) { const g = gm[a.gear] || (gm[a.gear] = { name: a.gear, km: 0, count: 0, sport: a.sport }); g.km += a.dist / 1000; g.count++; }
+  R.gear = Object.values(gm).sort((a, b) => b.km - a.km).slice(0, 3);
+
+  // athlete type
+  const n = L.length, avgSec = R.sec / n, lr = R.longest.find(a => a.sport === 'run');
+  const span = Math.max(1, Math.round((keyToDate(days[days.length - 1]) - keyToDate(days[0])) / 864e5) + 1);
+  const cands = [
+    [early / n >= 0.3, early / n * 3, 'The Pre-Dawn Grinder', 'Most of the city is still asleep when you head out.'],
+    [late / n >= 0.2, late / n * 3, 'The Night Owl', 'When the day winds down, you wind up.'],
+    [R.mix.length === 3 && sport === 'all' && R.mix.every(m => m.count / n >= 0.1), 1.3, 'The All-Rounder', 'Run, ride, swim: you refuse to pick just one.'],
+    [weekend / n >= 0.45, weekend / n * 2.4, 'The Weekend Warrior', 'Weekdays are for work. Weekends are for this.'],
+    [avgSec >= 5400, avgSec / 5400, 'The Endurance Machine', 'Your average outing runs longer than a movie.'],
+    [!!lr && lr.dist >= 21097 && (R.favDay === 'Saturday' || R.favDay === 'Sunday'), 1.15, 'The Long-Hauler', 'Big weekend efforts are your signature move.'],
+    [best >= 7 || days.length / span >= 0.45, 1.05, 'The Daily Devotee', 'Showing up is your superpower.'],
+    [true, 0.5, 'The Steady Builder', 'Week after week, you kept stacking it up.']
+  ].filter(c => c[0]).sort((a, b) => b[1] - a[1]);
+  const traits = [];
+  traits.push({ Morning: 'Morning person', Afternoon: 'Afternoon regular', Evening: 'After-work mover', Night: 'Night shift' }[R.favSlot]);
+  traits.push(R.favDay + 's are sacred');
+  if (sport === 'all' && R.mix[0]) traits.push('Mostly ' + { run: 'running', ride: 'riding', swim: 'swimming' }[R.mix[0].s]);
+  else if (best >= 5) traits.push(best + '-day streak keeper');
+  if ((sport === 'all' || sport === 'run') && R.jogs / n >= 0.25 && traits.length < 4) traits.push('Easy-pace believer');
+  R.persona = { name: cands[0][2], line: cands[0][3], traits: traits.slice(0, 4) };
+
+  // fun comparisons
+  R.fun = [];
+  if (R.km >= 1) {
+    R.fun.push({ big: (R.km / 150).toFixed(R.km / 150 >= 10 ? 0 : 1) + '×', text: 'Pune to Mumbai, under your own power' });
+    R.fun.push({ big: (R.km / 40075 * 100).toFixed(R.km >= 4000 ? 0 : 1) + '%', text: 'of the way around the Earth' });
+  }
+  if (R.elev >= 100) R.fun.push({ big: (R.elev / 8849).toFixed(1) + '×', text: 'Mount Everest climbed, base to summit' });
+  if (R.sec >= 3600) R.fun.push({ big: Math.round(R.sec / 7200).toLocaleString('en-IN'), text: 'movies you could have watched instead (you chose better)' });
+  if (R.cal >= 1000) R.fun.push({ big: Math.round(R.cal / 260).toLocaleString('en-IN'), text: 'samosas burned off, give or take' });
+
+  // badges (computed by this app, not Strava trophies)
+  const has = (s, d) => L.some(a => a.sport === s && a.dist >= d);
+  R.badges = [
+    ['First steps', 'Logged an activity', true],
+    ['Half marathoner', 'A run of 21.1 km or more', has('run', 21097)],
+    ['Marathoner', 'A run of 42.2 km or more', has('run', 42195)],
+    ['Ultra', 'A run beyond marathon distance', has('run', 44000)],
+    ['Century rider', 'A ride of 100 km or more', has('ride', 100000)],
+    ['Distance swimmer', 'A swim of 3 km or more', has('swim', 3000)],
+    ['Early bird', '10+ activities before 7 am', early >= 10],
+    ['Night owl', '5+ activities after 9 pm', late >= 5],
+    ['Streaker', 'Active 7 days in a row', best >= 7],
+    ['Every month', 'Active in all 12 months', R.activeMonths === 12],
+    ['Mountain goat', 'Climbed one Everest in total', R.elev >= 8849],
+    ['Triathlete-ish', 'Ran, rode and swam this year', R.mix.length === 3],
+    ['Thousand club', '1,000 km in a year', R.km >= 1000],
+    ['Hundred days', '100+ active days', R.activeDays >= 100]
+  ].map(([name, how, got]) => ({ name, how, got }));
+  return R;
+}
+
+function crewSummary(allActs, year, name) {
+  const yearActs = allActs.filter(a => a.date.getFullYear() === year);
+  const sports = {};
+  for (const s of ['run', 'jog', 'ride', 'swim']) {
+    const xs = yearActs.filter(a => inSport(a, s));
+    const z = () => MONTHS.map(() => 0);
+    const o = { km: z(), count: z(), sec: z(), elev: z(), longest: 0 };
+    for (const a of xs) {
+      const m = a.date.getMonth();
+      o.km[m] += a.dist / 1000; o.count[m]++; o.sec[m] += a.sec; o.elev[m] += a.elev;
+      o.longest = Math.max(o.longest, a.dist / 1000);
+    }
+    for (const k of ['km', 'sec', 'elev']) o[k] = o[k].map(v => Math.round(v * 10) / 10);
+    o.longest = Math.round(o.longest * 100) / 100;
+    sports[s] = o;
+  }
+  return { app: 'splits-crew', v: 1, name: String(name || 'Athlete').slice(0, 40), year, sports };
+}
+
+function demoCSV(year, scale = 1) {
+  let seed = 7 + year;
+  const rnd = () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const head = 'Activity ID,Activity Date,Activity Name,Activity Type,Activity Description,Elapsed Time,Distance,Commute,Filename,Elapsed Time,Moving Time,Distance,Max Speed,Average Speed,Elevation Gain,Calories,Activity Gear';
+  const lines = [head]; let id = 1000;
+  const fmt = d => `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}, ${((d.getUTCHours() + 11) % 12) + 1}:${String(d.getUTCMinutes()).padStart(2, '0')}:${String(d.getUTCSeconds()).padStart(2, '0')} ${d.getUTCHours() < 12 ? 'AM' : 'PM'}`;
+  const add = (date, name, type, m, s, elev, desc) => {
+    const el = Math.round(s * 1.08);
+    lines.push([++id, `"${fmt(date)}"`, `"${name}"`, type, `"${desc || ''}"`, el, (m / 1000).toFixed(2), 'false', '', el, Math.round(s), m.toFixed(1), (m / s * 1.6).toFixed(1), (m / s).toFixed(3), Math.round(elev), Math.round(m / 1000 * (type === 'Ride' ? 28 : type === 'Swim' ? 0.4 : 65)), type === 'Ride' ? 'Trek Domane' : type === 'Swim' ? '' : (m > 14000 ? 'Hoka Speedgoat 6' : 'Nike Pegasus 41')].join(','));
+  };
+  const last = new Date().getFullYear() === year ? new Date() : new Date(year, 11, 31);
+  for (let d = new Date(Date.UTC(year, 0, 1)); d <= last; d = new Date(d.getTime() + 864e5)) {
+    const wd = d.getUTCDay(), season = 0.75 + 0.25 * Math.sin((d.getUTCMonth() - 2) / 12 * 2 * Math.PI);
+    const at = h => new Date(d.getTime() + (h - 5.5) * 36e5 + Math.floor(rnd() * 40) * 6e4);
+    if ([2, 4].includes(wd) && rnd() < 0.85 * season + 0.1) { const k = (5 + rnd() * 6) * scale, p = 300 + rnd() * 140; add(at(6), wd === 2 ? 'Tempo Tuesday' : 'Easy miles', 'Run', k * 1000, k * p, k * 8, 'Legs felt good, kept it "honest"'); }
+    if (wd === 6 && rnd() < 0.8) { const k = 25 + rnd() * 60 * season; add(at(7), 'Weekend spin', 'Ride', k * 1000, k / (21 + rnd() * 7) * 3600, k * 9); }
+    if (wd === 0 && rnd() < 0.85) { const k = (12 + rnd() * 10 * season) * scale, p = 330 + rnd() * 80; add(at(5.5), 'Sunday long run', 'Run', k * 1000, k * p, k * 15); }
+    if (wd === 3 && rnd() < 0.5) { const m = 1200 + rnd() * 1600; add(at(19), 'Pool laps', 'Swim', m, m / 100 * (115 + rnd() * 30), 0); }
+    if (wd === 5 && rnd() < 0.35) { const k = 3 + rnd() * 3, p = 430 + rnd() * 60; add(at(21.5), 'Shakeout jog', 'Run', k * 1000, k * p, 5); }
+  }
+  add(new Date(Date.UTC(year, 1, 16, 1, 0, 0)), 'City Half Marathon', 'Run', 21180, 21180 * 0.27, 60, 'PR day!');
+  if (last.getMonth() >= 10) add(new Date(Date.UTC(year, 10, 23, 0, 30, 0)), 'Hill Ultra 53K', 'Run', 53200, 53200 * 0.52, 1900, 'Done, fed, happy');
+  if (last.getMonth() >= 4) add(new Date(Date.UTC(year, 4, 11, 1, 0, 0)), 'Century ride', 'Ride', 101400, 101400 / 7.2, 850);
+  return lines.join('\n');
+}
+
+function demoTwoYears(y) { return demoCSV(y - 1, 0.8) + '\n' + demoCSV(y).split('\n').slice(1).join('\n'); }
+
+if (typeof module !== 'undefined') module.exports = { demoTwoYears, parseActivities, computeRecap, crewSummary, demoCSV, yearsOf, parseCSV, parseDate };
+
+</script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const S = { acts: null, name: 'You', year: null, sport: 'all', demo: false, R: null, idx: 0 };
+let DL = null;
+try { if (window.claude && window.claude.use) window.claude.use('downloads').then(d => { DL = d; }).catch(() => {}); } catch (e) {}
+
+const nf = (n, d = 0) => n.toLocaleString('en-IN', { minimumFractionDigits: d, maximumFractionDigits: d });
+const fkm = km => km >= 100 ? nf(km) : nf(km, 1);
+const fdist = a => a.sport === 'swim' ? (a.dist >= 1000 ? nf(a.dist / 1000, 2) + ' km' : nf(a.dist) + ' m') : nf(a.dist / 1000, 1) + ' km';
+const fdur = s => { const h = Math.floor(s / 3600), m = Math.round(s % 3600 / 60); return h ? `${h}h ${String(m).padStart(2, '0')}m` : `${m} min`; };
+const fclock = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
+const fpace = (sec, m) => { const p = sec / (m / 1000); return `${Math.floor(p / 60)}:${String(Math.round(p % 60)).padStart(2, '0')} /km`; };
+const fdate = d => d.toLocaleDateString('en-GB', S.year === 'all' ? { day: 'numeric', month: 'short', year: 'numeric' } : { day: 'numeric', month: 'short' });
+const SL = { run: 'Running', ride: 'Cycling', swim: 'Swimming' };
+const QUOTES = [
+  c => `You showed up ${c} times. That's the whole secret.`,
+  () => 'Every kilometre was a promise you kept to yourself.',
+  () => 'Early alarms, bad weather, tired legs, and you still went. Respect.',
+  () => 'Consistency looked good on you this year.',
+  () => 'Some days were fast, some were slow. Every one of them counted.',
+  () => 'The hardest part was getting out the door. You nailed it, again and again.'
+];
+const PAL = [['#ff5a36', '#1a0b06', '#fff6e0'], ['#12261f', '#e9ffd6', '#c6ff3d'], ['#ffd23f', '#1b1300', '#e8175d'], ['#1f1c5c', '#ffffff', '#ffb13d'], ['#ff3d7f', '#1a0010', '#ffffff'], ['#f4f1ea', '#141414', '#ff5a36'], ['#0f6e6e', '#eafffb', '#ffd23f'], ['#c6ff3d', '#10200a', '#1f1c5c'], ['#141414', '#ffffff', '#ffd23f'], ['#ff5a36', '#1a0b06', '#ffffff'], ['#f4f1ea', '#141414', '#0f6e6e']];
+
+const yl = () => S.year === 'all' ? 'All time' : String(S.year);
+function card(p, inner, title) {
+  const [g, i, a] = PAL[p % PAL.length];
+  return `<article class="card" data-title="${esc(title)}" style="--g:${g};--i:${i};--a:${a}"><i class="pin a"></i><i class="pin b"></i>${inner}<footer><span>Splits · ${yl()}</span><span>Madhur made this</span></footer></article>`;
+}
+const st = (big, lab) => `<div class="st"><b>${big}</b><span>${lab}</span></div>`;
+const row = (b, em, span) => `<div class="r"><b>${b}</b><em>${em}</em>${span ? `<span>${span}</span>` : ''}</div>`;
+
+function buildCards(R) {
+  const C = [], sp = SPORT_LABEL[S.sport], nm = esc(S.name || 'You');
+  C.push(card(0, `<p class="k">${nm}'s</p><h2 class="huge">${S.year === 'all' ? 'All<br>time' : S.year}</h2><p class="t">in motion</p><p class="s">${sp}</p><div class="bibno"><b>#${nf(R.count)}</b><span>activities to unpack. Swipe →</span></div>`, 'Intro'));
+  C.push(card(1, `<p class="k">You covered</p><div class="big">${fkm(R.km)}<small>km</small></div><p class="s">${S.sport === 'swim' ? 'in the water' : 'under your own power'}</p><div class="g2">${st(nf(R.sec / 3600), 'hours moving')}${st(nf(R.count), 'activities')}${st(nf(R.elev), 'metres climbed')}${st(nf(R.activeDays), 'active days')}</div>`, 'Totals'));
+  if (S.sport === 'all' && R.mix.length) {
+    const top = R.mix[0], tot = R.mix.reduce((s, m) => s + m.sec, 0) || 1;
+    C.push(card(2, `<p class="k">Your top sport</p><h3 class="t">${SL[top.s]} ruled the year</h3><div class="mix">${R.mix.map(m => `<div><div class="lab"><span>${SL[m.s]}</span><span>${Math.round(m.sec / tot * 100)}%</span></div><div class="tr"><i style="width:${Math.max(3, m.sec / tot * 100)}%"></i></div><div class="sub">${nf(m.count)} activities · ${fkm(m.km)} km · ${nf(m.sec / 3600)} h</div></div>`).join('')}</div>${R.jogs ? `<p class="s" style="margin-top:auto">Including ${nf(R.jogs)} easy jogs (runs slower than 7:00 /km)</p>` : ''}`, 'Top sport'));
+  } else {
+    const avgD = R.km / R.count, paceTxt = S.sport === 'ride' ? nf(R.km / (R.sec / 3600), 1) + ' km/h' : S.sport === 'swim' ? fclock(R.sec / (R.km * 10)) + ' /100m' : fpace(R.sec, R.km * 1000);
+    C.push(card(2, `<p class="k">A typical ${sp.toLowerCase()} outing</p><h3 class="t">${S.sport === 'swim' ? nf(avgD * 1000) + ' m' : nf(avgD, 1) + ' km'} in ${fdur(R.sec / R.count)}</h3><div class="g2">${st(paceTxt, S.sport === 'ride' ? 'average speed' : 'average pace')}${st(nf(R.count / Math.max(1, R.activeMonths), 1), 'per active month')}${st(R.favDay.slice(0, 3), 'favourite day')}${st(R.favSlot, 'favourite time')}</div>${S.sport === 'jog' ? '<p class="s">Jogs are runs slower than 7:00 /km</p>' : ''}`, 'Typical outing'));
+  }
+  if (R.heat) {
+    const vals = Object.values(R.heat).sort((a, b) => a - b), q = f => vals[Math.min(vals.length - 1, Math.floor(vals.length * f))];
+    const cut = [q(.25), q(.5), q(.75)], lvl = v => !v ? '' : v <= cut[0] ? 'l1' : v <= cut[1] ? 'l2' : v <= cut[2] ? 'l3' : 'l4';
+    const cal = MONTHS.map((mn, m) => {
+      const first = new Date(S.year, m, 1), off = (first.getDay() + 6) % 7, n = new Date(S.year, m + 1, 0).getDate();
+      let cells = '<i class="e"></i>'.repeat(off);
+      for (let d = 1; d <= n; d++) cells += `<i class="${lvl(R.heat[S.year * 10000 + (m + 1) * 100 + d])}"></i>`;
+      return `<section><b>${mn}</b><div class="g">${cells}</div></section>`;
+    }).join('');
+    C.push(card(7, `<p class="k">Every day of ${S.year}</p><h3 class="t">${nf(R.activeDays)} days you showed up</h3><p class="s">Brighter squares are bigger days</p><div class="cal">${cal}</div>`, 'Calendar'));
+  }
+  if (R.longest.length) {
+    const hero = R.longest.reduce((b, a) => a.sec > b.sec ? a : b);
+    C.push(card(3, `<p class="k">Your longest effort</p><div class="big" style="font-size:16cqw">${fdist(hero)}</div><p class="s">${esc(hero.name)} · ${fdate(hero.date)} · ${fdur(hero.sec)}</p><div class="rows">${R.longest.map(a => row('Longest ' + (a.sport === 'ride' ? 'ride' : a.sport), fdist(a), `${esc(a.name)} · ${fdate(a.date)}`)).join('')}${R.longestTime ? row('Most time out', fdur(R.longestTime.sec), esc(R.longestTime.name)) : ''}</div>`, 'Longest'));
+  }
+  const pr = [];
+  R.prs.forEach(p => pr.push(row(p.label, p.time ? fclock(p.time) : fdist(p.act), `${esc(p.act.name)} · ${fdate(p.act.date)}`)));
+  if (R.fastRide) pr.push(row('Fastest ride', nf(R.fastRide.dist / R.fastRide.sec * 3.6, 1) + ' km/h', `${esc(R.fastRide.name)} · ${fdist(R.fastRide)}`));
+  if (R.fastSwim) pr.push(row('Fastest swim', fclock(R.fastSwim.sec / (R.fastSwim.dist / 100)) + ' /100m', `${esc(R.fastSwim.name)} · ${fdist(R.fastSwim)}`));
+  if (R.climb) pr.push(row('Biggest climb', nf(R.climb.elev) + ' m', `${esc(R.climb.name)} · ${fdate(R.climb.date)}`));
+  if (pr.length) C.push(card(4, `<p class="k">Personal bests</p><h3 class="t">Your fastest, farthest, highest</h3><div class="rows">${pr.slice(0, 6).join('')}</div>${R.prs.some(p => p.time) ? '<p class="s" style="margin-top:auto">Run times are estimated from each activity\'s average pace</p>' : ''}`, 'Personal bests'));
+  const mm = R.monthMetric, mx = Math.max(...R.months.map(m => m[mm])) || 1, bm = R.months[R.bestMonth];
+  C.push(card(5, `<p class="k">Month by month</p><h3 class="t">${MONTHS[R.bestMonth]} was your month</h3><p class="s">${mm === 'km' ? fkm(bm.km) + ' km' : fdur(bm.sec)} across ${bm.count} activities · active in ${R.activeMonths} of 12 months</p><div class="bars">${R.months.map((m, i) => `<div class="${i === R.bestMonth ? 'on' : ''}"><i style="height:${m[mm] / mx * 100}%"></i><b>${MONTHS[i][0]}</b></div>`).join('')}</div>`, 'Months'));
+  const ms = [row('First one', fdate(R.first.date), esc(R.first.name))];
+  R.milestones.slice(-3).forEach(m => ms.push(row(`Crossed ${nf(m.km)} km`, fdate(m.date))));
+  if (R.bigWeek && R.bigWeek.km > 0) ms.push(row('Biggest week', fkm(R.bigWeek.km) + ' km', 'Week of ' + fdate(R.bigWeek.start)));
+  if (R.bigDay && R.bigDay.km > 0) ms.push(row('Biggest day', fkm(R.bigDay.km) + ' km', fdate(R.bigDay.date)));
+  C.push(card(6, `<p class="k">Milestones</p><h3 class="t">Moments that mattered</h3><div class="rows">${ms.join('')}</div>`, 'Milestones'));
+  C.push(card(7, `<p class="k">Your habits</p><div class="big">${R.streak}<small>day${R.streak > 1 ? 's' : ''}</small></div><p class="s">longest streak, ended ${fdate(R.streakEnd)}</p><div class="g2">${st(R.favDay.slice(0, 3), 'favourite day')}${st(R.favSlot, 'favourite time')}${st(nf(R.early), 'starts before 7 am')}${st(Math.round(R.weekendShare * 100) + '%', 'on weekends')}</div>`, 'Habits'));
+  if (R.yoy) {
+    const Y = R.yoy, useKm = R.km > 0 && Y.km > 0, now = useKm ? R.km : R.sec, then = useKm ? Y.km : Y.sec;
+    const pct = then ? Math.round((now - then) / then * 100) : 0, sign = pct > 0 ? '+' : '';
+    const ch = (a, b) => { const p = b ? Math.round((a - b) / b * 100) : 0; return (p > 0 ? '+' : '') + p + '%'; };
+    C.push(card(4, `<p class="k">Compared with ${Y.year}</p><div class="delta">${sign}${pct}%</div><p class="t">${pct >= 0 ? 'You levelled up' : 'A different kind of year'}</p><div class="rows">${row('Distance', ch(R.km, Y.km), `${fkm(R.km)} km vs ${fkm(Y.km)} km`)}${row('Time', ch(R.sec, Y.sec), `${nf(R.sec / 3600)} h vs ${nf(Y.sec / 3600)} h`)}${row('Activities', ch(R.count, Y.count), `${nf(R.count)} vs ${nf(Y.count)}`)}</div>`, 'Year on year'));
+  }
+  if (R.gear && R.gear.length) {
+    const g = R.gear[0];
+    C.push(card(6, `<p class="k">Your trusty ${g.sport === 'ride' ? 'steed' : g.sport === 'swim' ? 'kit' : 'pair'}</p><h3 class="t">${esc(g.name)}</h3><div class="big" style="font-size:18cqw">${fkm(g.km)}<small>km</small></div><p class="s">across ${nf(g.count)} activities</p><div class="rows">${R.gear.map(x => row(esc(x.name), fkm(x.km) + ' km', nf(x.count) + ' activities')).join('')}</div>`, 'Gear'));
+  }
+  if (R.fun.length) C.push(card(8, `<p class="k">Put another way</p><div class="fun">${R.fun.slice(0, 4).map(f => `<div><b>${f.big}</b><span>${f.text}</span></div>`).join('')}</div>`, 'Fun facts'));
+  const got = R.badges.filter(b => b.got).length;
+  C.push(card(9, `<p class="k">Badges</p><h3 class="t">${got} of ${R.badges.length} earned</h3><div class="bd">${R.badges.slice().sort((a, b) => b.got - a.got).map(b => `<div class="${b.got ? 'got' : ''}">${b.name}</div>`).join('')}</div><p class="s" style="margin-top:auto">Splits badges, worked out from your activities</p>`, 'Badges'));
+  C.push(card(8, `<p class="k">Your athlete type</p><p class="t" style="font-size:12cqw;color:var(--a)">${esc(R.persona.name)}</p><p class="s" style="font-size:5cqw">${esc(R.persona.line)}</p><div class="tr8">${R.persona.traits.map(t => `<span>${esc(t)}</span>`).join('')}</div>`, 'Athlete type'));
+  const q = QUOTES[(R.count + Math.round(R.km)) % QUOTES.length](nf(R.count));
+  S.quote = q;
+  C.push(card(10, `<p class="k">${nm}, that's a wrap</p><p class="qt">“${q}”</p><p class="s">${S.year === 'all' ? 'Here\'s to the next chapter.' : `Here's to ${S.year + 1}.`}</p>`, 'Wrap'));
+  C.push(card(1, `<p class="k">Finisher card</p><h3 class="t">${nm} · ${yl()}</h3><p class="s">${sp}</p><div class="rows">${row('Distance', fkm(R.km) + ' km')}${row('Time', nf(R.sec / 3600) + ' h')}${row('Activities', nf(R.count))}${row('Best month', MONTHS[R.bestMonth])}${row('Longest streak', R.streak + ' days')}${row('Badges', got + ' / ' + R.badges.length)}</div>`, 'Summary'));
+  return C;
+}
+
+function render() {
+  if (typeof stopPlay === 'function' && playT) stopPlay();
+  const R = computeRecap(S.acts, S.year, S.sport);
+  if (!R) { S.sport = 'all'; return render(); }
+  S.R = R;
+  const cards = buildCards(R);
+  $('reel').innerHTML = cards.map(c => `<div class="slide">${c}</div>`).join('');
+  $('prog').innerHTML = cards.map(() => '<i></i>').join('');
+  $('quote').textContent = S.quote;
+  $('reel').scrollLeft = 0; S.idx = 0; mark();
+  const yr = S.year === 'all' ? S.acts : S.acts.filter(a => a.date.getFullYear() === S.year);
+  $('sports').innerHTML = ['all', 'run', 'jog', 'ride', 'swim'].map(s => `<button class="chip" type="button" data-s="${s}" aria-pressed="${s === S.sport}" ${s !== 'all' && !yr.some(a => inSport(a, s)) ? 'disabled' : ''}>${SPORT_LABEL[s]}</button>`).join('');
+  $('crewOut').disabled = S.year === 'all';
+  $('crewOut').title = S.year === 'all' ? 'Pick a single year to export a crew file' : '';
+}
+function mark() {
+  const sl = [...$('reel').children];
+  sl.forEach((s, i) => s.classList.toggle('cur', i === S.idx));
+  [...$('prog').children].forEach((p, i) => p.classList.toggle('on', i <= S.idx));
+}
+function go(i) {
+  const sl = $('reel').children; i = Math.max(0, Math.min(sl.length - 1, i));
+  sl[i] && sl[i].scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', inline: 'center', block: 'nearest' });
+}
+let scT;
+$('reel').addEventListener('scroll', () => {
+  clearTimeout(scT); scT = setTimeout(() => {
+    const r = $('reel'), mid = r.scrollLeft + r.clientWidth / 2; let best = 0, bd = 1e9;
+    [...r.children].forEach((s, i) => { const d = Math.abs(s.offsetLeft + s.offsetWidth / 2 - mid); if (d < bd) { bd = d; best = i; } });
+    if (best !== S.idx) { S.idx = best; mark(); }
+  }, 60);
+});
+$('prev').onclick = () => go(S.idx - 1); $('next').onclick = () => go(S.idx + 1);
+$('reel').addEventListener('keydown', e => { if (e.key === 'ArrowRight') { e.preventDefault(); go(S.idx + 1); } if (e.key === 'ArrowLeft') { e.preventDefault(); go(S.idx - 1); } });
+$('sports').onclick = e => { const b = e.target.closest('.chip'); if (b && !b.disabled) { S.sport = b.dataset.s; render(); } };
+$('year').onchange = () => { S.year = $('year').value === 'all' ? 'all' : +$('year').value; render(); };
+let nT; $('name').oninput = () => { clearTimeout(nT); nT = setTimeout(() => { S.name = $('name').value.trim() || 'You'; const i = S.idx; render(); go(i); }, 350); };
+
+function start(acts, name, demo) {
+  S.acts = acts; S.name = name; S.demo = demo; S.sport = 'all';
+  const ys = yearsOf(acts); S.year = ys[0];
+  $('year').innerHTML = ys.map(y => `<option value="${y}">${y}</option>`).join('') + '<option value="all">All time</option>';
+  $('name').value = name === 'You' ? '' : name;
+  $('sampleNote').classList.toggle('hide', !demo);
+  $('howto').classList.add('hide'); $('recap').classList.remove('hide'); $('addMe').disabled = false;
+  $('err').classList.add('hide'); $('loadMsg').textContent = '';
+  $('bibYear').textContent = String(S.year);
+  render(); $('recap').scrollIntoView({ behavior: 'smooth' });
+}
+function fail(e) { $('loadMsg').textContent = ''; $('err').textContent = e.message || String(e); $('err').classList.remove('hide'); }
+async function loadFile(f) {
+  try {
+    $('err').classList.add('hide'); $('loadMsg').textContent = `Reading ${f.name}…`;
+    let text, first = '';
+    if (/\.zip$/i.test(f.name)) {
+      if (!window.JSZip) throw new Error('The ZIP reader didn\'t load. Unzip the archive and drop activities.csv instead.');
+      const z = await JSZip.loadAsync(f), files = Object.values(z.files);
+      const e = files.find(x => /(^|\/)activities\.csv$/i.test(x.name));
+      if (!e) throw new Error("Couldn't find activities.csv in that ZIP. Is it the archive Strava emailed you?");
+      text = await e.async('string');
+      const p = files.find(x => /(^|\/)profile\.csv$/i.test(x.name));
+      if (p) { const rows = parseCSV(await p.async('string')), h = rows[0].map(x => x.trim().toLowerCase()), i = h.indexOf('first name'); if (i >= 0 && rows[1]) first = (rows[1][i] || '').trim(); }
+    } else text = await f.text();
+    start(parseActivities(text), first || 'You', false);
+  } catch (e) { fail(e); }
+}
+$('file').onchange = e => e.target.files[0] && loadFile(e.target.files[0]);
+['dragover', 'dragleave', 'drop'].forEach(t => $('drop').addEventListener(t, e => {
+  e.preventDefault(); $('drop').classList.toggle('over', t === 'dragover');
+  if (t === 'drop' && e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]);
+}));
+$('demo').onclick = () => { try { start(parseActivities(demoTwoYears(new Date().getFullYear())), 'Demo athlete', true); } catch (e) { fail(e); } };
+$('again').onclick = () => { $('howto').classList.remove('hide'); $('file').value = ''; $('top').scrollIntoView({ behavior: 'smooth' }); };
+
+/* ---- exports ---- */
+const say = t => { $('status').textContent = t; };
+async function cardBlob(el) {
+  if (!window.htmlToImage) throw new Error('The image exporter didn\'t load. Check your connection and reload.');
+  const w = el.offsetWidth;
+  return htmlToImage.toBlob(el, { pixelRatio: 1080 / w, skipFonts: true, cacheBust: false, style: { borderRadius: '0', boxShadow: 'none', animation: 'none', transform: 'none', margin: '0' } });
+}
+function preview(blob, msg) {
+  $('ovImg').src = URL.createObjectURL(blob);
+  $('ovMsg').textContent = msg || 'Long-press or right-click the image to save it.';
+  $('ov').classList.remove('hide'); $('ovClose').focus();
+}
+$('ovClose').onclick = () => { $('ov').classList.add('hide'); URL.revokeObjectURL($('ovImg').src); };
+const inClaude = !!(window.claude && window.claude.use);
+async function save(blob, filename, isImg) {
+  if (DL) {
+    try { await DL.save({ filename, data: blob }); say(`Saved ${filename}`); return true; }
+    catch (e) {
+      if (e && e.code === 'declined') { say('Download cancelled.'); return false; }
+      if (e && e.code === 'rate_limited') { say('One moment, a save is already waiting for you.'); return false; }
+    }
+  }
+  if (!inClaude) {
+    const u = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = u; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(u), 60000); say(`Downloaded ${filename}`); return true;
+  }
+  if (isImg) { preview(blob); say('Downloads aren\'t available here, so the image is shown instead.'); return true; }
+  say('Downloads aren\'t available in this view. Open the page in a full browser tab and try again.');
+  return false;
+}
+const fileBase = () => `Splits ${yl()} ${(S.name || 'You').replace(/[^\p{L}\p{N} ._-]/gu, '').trim() || 'Recap'}`;
+$('dlOne').onclick = async () => {
+  const el = $('reel').children[S.idx]?.querySelector('.card'); if (!el) return;
+  try { say('Making your image…'); const b = await cardBlob(el); await save(b, `${fileBase()} - ${String(S.idx + 1).padStart(2, '0')} ${el.dataset.title}.png`, true); } catch (e) { say(e.message); }
+};
+$('dlAll').onclick = async () => {
+  const cards = [...$('reel').querySelectorAll('.card')];
+  try {
+    if (!window.JSZip) throw new Error('The ZIP maker didn\'t load. Download cards one at a time instead.');
+    $('dlAll').disabled = true; const z = new JSZip();
+    for (let i = 0; i < cards.length; i++) { say(`Rendering card ${i + 1} of ${cards.length}…`); z.file(`${String(i + 1).padStart(2, '0')} ${cards[i].dataset.title}.png`, await cardBlob(cards[i])); }
+    say('Packing the ZIP…'); await save(await z.generateAsync({ type: 'blob' }), `${fileBase()}.zip`, false);
+  } catch (e) { say(e.message); } finally { $('dlAll').disabled = false; }
+};
+/* share (real browsers only) */
+const canShareFiles = !inClaude && navigator.canShare && (() => { try { return navigator.canShare({ files: [new File([''], 'x.png', { type: 'image/png' })] }); } catch (e) { return false; } })();
+if (canShareFiles) $('share').classList.remove('hide');
+$('share').onclick = async () => {
+  const el = $('reel').children[S.idx]?.querySelector('.card'); if (!el) return;
+  try { say('Making your image…'); const b = await cardBlob(el); const f = new File([b], `${fileBase()} ${el.dataset.title}.png`, { type: 'image/png' });
+    await navigator.share({ files: [f], text: S.quote }); say(''); }
+  catch (e) { if (e && e.name !== 'AbortError') say('Sharing didn\'t work here, so try Download instead.'); else say(''); }
+};
+/* auto-play */
+let playT = null;
+function stopPlay() { clearInterval(playT); playT = null; $('play').textContent = '▶ Play story'; $('play').setAttribute('aria-pressed', 'false'); }
+$('play').onclick = () => {
+  if (playT) return stopPlay();
+  if (S.idx >= $('reel').children.length - 1) go(0);
+  $('play').textContent = '❚❚ Pause'; $('play').setAttribute('aria-pressed', 'true');
+  playT = setInterval(() => { if (S.idx >= $('reel').children.length - 1) return stopPlay(); go(S.idx + 1); }, 3500);
+};
+/* video export */
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+$('dlVid').onclick = async () => {
+  const cards = [...$('reel').querySelectorAll('.card')];
+  try {
+    if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) throw new Error('This browser can\'t record video. Try Chrome, Edge or Safari.');
+    const mime = ['video/mp4;codecs=avc1.42E01E', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t));
+    if (!mime) throw new Error('This browser can\'t record video. Try Chrome, Edge or Safari.');
+    $('dlVid').disabled = true; stopPlay();
+    const imgs = [];
+    for (let i = 0; i < cards.length; i++) { say(`Rendering card ${i + 1} of ${cards.length}…`); imgs.push(await createImageBitmap(await cardBlob(cards[i]))); }
+    const cv = document.createElement('canvas'); cv.width = 1080; cv.height = 1920; const cx = cv.getContext('2d');
+    cx.drawImage(imgs[0], 0, 0, 1080, 1920);
+    const rec = new MediaRecorder(cv.captureStream(30), { mimeType: mime, videoBitsPerSecond: 8e6 }), chunks = [];
+    rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+    const done = new Promise(r => { rec.onstop = r; });
+    rec.start(250);
+    const HOLD = 2600, FADE = 400;
+    for (let i = 0; i < imgs.length; i++) {
+      say(`Recording card ${i + 1} of ${imgs.length}…`);
+      const t0 = performance.now(), len = i === imgs.length - 1 ? HOLD + 800 : HOLD + FADE;
+      for (let t = 0; t < len; t = performance.now() - t0) {
+        cx.globalAlpha = 1; cx.drawImage(imgs[i], 0, 0, 1080, 1920);
+        if (t > HOLD && i < imgs.length - 1) { cx.globalAlpha = Math.min(1, (t - HOLD) / FADE); cx.drawImage(imgs[i + 1], 0, 0, 1080, 1920); }
+        await sleep(33);
+      }
+    }
+    rec.stop(); await done;
+    const ext = mime.includes('mp4') ? 'mp4' : 'webm';
+    say('Saving video…'); await save(new Blob(chunks, { type: mime.split(';')[0] }), `${fileBase()}.${ext}`, false);
+  } catch (e) { say(e.message); } finally { $('dlVid').disabled = false; }
+};
+$('copy').onclick = async () => {
+  const R = S.R; if (!R) return;
+  const t = `My ${yl()} in sport (${SPORT_LABEL[S.sport]}): ${fkm(R.km)} km, ${nf(R.sec / 3600)} hours, ${nf(R.count)} activities, ${nf(R.elev)} m climbed. Best month: ${MONTHS[R.bestMonth]}. Longest streak: ${R.streak} days. ${S.quote}`;
+  try { await navigator.clipboard.writeText(t); say('Share text copied. Paste it with your card images.'); } catch (e) { say(t); }
+};
+$('crewOut').onclick = async () => {
+  if (S.year === 'all') return;
+  const sum = crewSummary(S.acts, S.year, S.name), json = JSON.stringify(sum);
+  const ok = await save(new Blob([json], { type: 'application/json' }), `Splits crew ${S.year} ${(S.name || 'You').replace(/[^\p{L}\p{N} ._-]/gu, '').trim() || 'athlete'}.json`, false);
+  if (!ok) { try { await navigator.clipboard.writeText(json); say('Couldn\'t save a file here, so your crew code is copied instead. Friends can paste it in the crew box.'); } catch (e) {} }
+};
+
+/* ---- crew ---- */
+const CREW = []; const C = { metric: 'km', period: 'year', sport: 'all' };
+const PERIODS = [['year', 'Full year', [0, 11]], ['q1', 'Jan–Mar', [0, 2]], ['q2', 'Apr–Jun', [3, 5]], ['q3', 'Jul–Sep', [6, 8]], ['q4', 'Oct–Dec', [9, 11]]].concat(MONTHS.map((m, i) => ['m' + i, m, [i, i]]));
+$('cPeriod').innerHTML = PERIODS.map(p => `<option value="${p[0]}">${p[1]}</option>`).join('');
+function addCrew(obj) {
+  if (!obj || obj.app !== 'splits-crew' || !obj.sports || !obj.sports.run) throw new Error('That isn\'t a Splits crew file.');
+  const clean = { name: String(obj.name || 'Athlete').slice(0, 40), year: +obj.year || 0, sports: {} };
+  for (const s of ['run', 'jog', 'ride', 'swim']) {
+    const o = obj.sports[s] || {}, arr = k => Array.from({ length: 12 }, (_, i) => Math.max(0, +((o[k] || [])[i]) || 0));
+    clean.sports[s] = { km: arr('km'), count: arr('count'), sec: arr('sec'), elev: arr('elev'), longest: Math.max(0, +o.longest || 0) };
+  }
+  const i = CREW.findIndex(m => m.name === clean.name && m.year === clean.year);
+  if (i >= 0) CREW[i] = clean; else CREW.push(clean);
+}
+function val(m, metric, sport, rng) {
+  const ss = sport === 'all' ? ['run', 'ride', 'swim'] : [sport]; let t = 0;
+  for (const s of ss) for (let i = rng[0]; i <= rng[1]; i++) t += m.sports[s][metric][i];
+  return t;
+}
+const fval = (metric, v) => metric === 'km' ? fkm(v) + ' km' : metric === 'sec' ? nf(v / 3600, 1) + ' h' : metric === 'elev' ? nf(v) + ' m' : nf(v);
+function renderCrew() {
+  $('members').innerHTML = CREW.map((m, i) => `<span>${esc(m.name)} · ${m.year}<button type="button" data-i="${i}" aria-label="Remove ${esc(m.name)}">×</button></span>`).join('');
+  const on = CREW.length > 0;
+  $('crewBoard').classList.toggle('hide', !on); $('crewSide').classList.toggle('hide', !on);
+  if (!on) return;
+  $('cSports').innerHTML = ['all', 'run', 'jog', 'ride', 'swim'].map(s => `<button class="chip" type="button" data-s="${s}" aria-pressed="${s === C.sport}">${SPORT_LABEL[s]}</button>`).join('');
+  const yrs = [...new Set(CREW.map(m => m.year))];
+  $('cWarn').textContent = yrs.length > 1 ? `Heads up: this crew mixes years (${yrs.join(', ')}).` : '';
+  $('cWarn').classList.toggle('hide', yrs.length < 2);
+  const rng = PERIODS.find(p => p[0] === C.period)[2];
+  const ranked = CREW.map(m => ({ m, v: val(m, C.metric, C.sport, rng) })).sort((a, b) => b.v - a.v);
+  const max = ranked[0].v || 1;
+  $('lbBody').innerHTML = ranked.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.m.name)}</td><td><div class="bar" style="width:${r.v / max * 100}%"></div></td><td class="n">${fval(C.metric, r.v)}</td></tr>`).join('');
+  const sum = k => CREW.reduce((t, m) => t + val(m, k, C.sport, rng), 0);
+  $('cTot').innerHTML = [['km', 'crew distance'], ['count', 'activities'], ['sec', 'hours together'], ['elev', 'metres climbed']].map(([k, l]) => `<div><b>${k === 'sec' ? nf(sum(k) / 3600) : k === 'km' ? fkm(sum(k)) : nf(sum(k))}</b><span>${l}</span></div>`).join('');
+  const top = k => CREW.map(m => ({ m, v: val(m, k, C.sport, rng) })).sort((a, b) => b.v - a.v)[0];
+  const ss = C.sport === 'all' ? ['run', 'ride', 'swim'] : [C.sport];
+  const lg = CREW.map(m => ({ m, v: Math.max(...ss.map(s => m.sports[s].longest)) })).sort((a, b) => b.v - a.v)[0];
+  const cons = CREW.map(m => ({ m, v: Array.from({ length: rng[1] - rng[0] + 1 }, (_, j) => val(m, 'count', C.sport, [rng[0] + j, rng[0] + j]) > 0).filter(Boolean).length })).sort((a, b) => b.v - a.v)[0];
+  const lines = [['Most distance', top('km'), 'km'], ['Most activities', top('count'), 'count'], ['Most time', top('sec'), 'sec'], ['Most climbing', top('elev'), 'elev']].filter(x => x[1].v > 0).map(([l, t, k]) => `<li><b>${l}:</b> ${esc(t.m.name)} (${fval(k, t.v)})</li>`);
+  if (lg.v > 0) lines.push(`<li><b>Longest single effort:</b> ${esc(lg.m.name)} (${nf(lg.v, 1)} km, full year)</li>`);
+  if (rng[1] > rng[0] && cons.v > 0) lines.push(`<li><b>Most consistent:</b> ${esc(cons.m.name)} (active ${cons.v} of ${rng[1] - rng[0] + 1} months)</li>`);
+  $('cStand').innerHTML = lines.join('');
+  const plabel = PERIODS.find(p => p[0] === C.period)[1], yrl = yrs.length === 1 ? yrs[0] : 'Crew';
+  const saveYear = S.year; S.year = yrl;
+  $('crewCardWrap').innerHTML = card(3, `<p class="k">Crew leaderboard</p><h3 class="t">${SPORT_LABEL[C.sport]} · ${plabel}</h3><p class="s">Ranked by ${$('cMetric').selectedOptions[0].text.toLowerCase()} · ${CREW.length} athletes</p><div class="rows" style="gap:2.2cqw">${ranked.slice(0, 8).map((r, i) => `<div class="lbr"><b>${i + 1}</b><span>${esc(r.m.name)}</span><em>${fval(C.metric, r.v)}</em></div>`).join('')}</div><p class="s" style="margin-top:auto">Together: ${fkm(sum('km'))} km · ${nf(sum('count'))} activities</p>`, 'Crew');
+  S.year = saveYear;
+}
+async function readCrewFiles(files) {
+  for (const f of files) { try { addCrew(JSON.parse(await f.text())); } catch (e) { say(`${f.name}: ${e.message}`); } }
+  renderCrew();
+}
+$('cfile').onchange = e => readCrewFiles([...e.target.files]);
+['dragover', 'dragleave', 'drop'].forEach(t => $('cdrop').addEventListener(t, e => {
+  e.preventDefault(); $('cdrop').classList.toggle('over', t === 'dragover');
+  if (t === 'drop') readCrewFiles([...e.dataTransfer.files]);
+}));
+$('pasteBtn').onclick = () => { try { addCrew(JSON.parse($('pasteIn').value)); $('pasteIn').value = ''; renderCrew(); } catch (e) { $('cWarn').textContent = 'That code didn\'t look right. Paste the whole crew code.'; $('cWarn').classList.remove('hide'); } };
+$('addMe').onclick = () => { if (!S.acts) return; const y = S.year === 'all' ? yearsOf(S.acts)[0] : S.year; addCrew(crewSummary(S.acts, y, S.name)); renderCrew(); };
+$('members').onclick = e => { const b = e.target.closest('button[data-i]'); if (b) { CREW.splice(+b.dataset.i, 1); renderCrew(); } };
+$('cSports').onclick = e => { const b = e.target.closest('.chip'); if (b) { C.sport = b.dataset.s; renderCrew(); } };
+$('cMetric').onchange = () => { C.metric = $('cMetric').value; renderCrew(); };
+$('cPeriod').onchange = () => { C.period = $('cPeriod').value; renderCrew(); };
+$('dlCrew').onclick = async () => { const el = $('crewCardWrap').querySelector('.card'); if (!el) return; try { const b = await cardBlob(el); await save(b, 'Splits crew leaderboard.png', true); } catch (e) { $('cWarn').textContent = e.message; $('cWarn').classList.remove('hide'); } };
+}
+</script>
+</body>
+</html>
