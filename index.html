@@ -29,6 +29,7 @@ button,select,input{font:inherit;font-size:16px}
 <body>
 
 <style>
+.topbar{background:var(--deep);color:#fff6e0;text-align:center;font-weight:800;font-size:14px;padding:9px 16px;letter-spacing:.01em}
 .hero{background:var(--hot);color:var(--deep)}
 .hero .wrap{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:clamp(24px,4vw,56px);align-items:center}
 .brand{font-weight:900;font-size:20px;letter-spacing:-.02em;margin-bottom:28px;display:flex;gap:10px;align-items:center}
@@ -49,6 +50,7 @@ label.drop input{position:absolute;opacity:0;width:1px;height:1px}
 .note{color:var(--mut);font-size:14px;margin-top:20px}
 @media(max-width:760px){.hero .wrap{grid-template-columns:1fr}.bibfig{order:-1;max-width:340px}.how{grid-template-columns:1fr}}
 </style>
+<div class="topbar">Claude made this. Madhur just prompted. <span aria-hidden="true">🤖➜🏃</span></div>
 <header class="hero band" id="top">
   <div class="wrap">
     <div>
