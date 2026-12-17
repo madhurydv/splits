@@ -57,7 +57,7 @@ label.drop input{position:absolute;opacity:0;width:1px;height:1px}
       <p class="lede">Drop in your Strava export and get a swipeable recap of every run, jog, ride and swim, ready to share as images. No sign-up, and nothing leaves your device.</p>
       <label class="drop" id="drop">
         <b>Drop your Strava export here</b>
-        <span>The ZIP from Strava, or just the <strong>activities.csv</strong> inside it (faster for big archives)</span>
+        <span>The ZIP exactly as Strava sends it, however big. No need to unzip. (activities.csv on its own works too.)</span>
         <input type="file" id="file" accept=".zip,.csv,application/zip,text/csv">
       </label>
       <div class="row"><button class="btn" id="demo" type="button">Try it with sample data</button><span id="loadMsg" style="font-size:14px"></span></div>
@@ -111,7 +111,7 @@ label.drop input{position:absolute;opacity:0;width:1px;height:1px}
       <li><b>Find the download option</b><p>Scroll to the bottom of My Account and click "Get Started" under Download or Delete Your Account. Nothing gets deleted. Downloading is a separate step.</p><div class="crumb"><span>Download or Delete Your Account</span><i>→</i><span>Get Started</span></div></li>
       <li><b>Request your archive</b><p>On the next page, click "Request your archive" under the download section. Don't touch the delete section.</p><div class="crumb"><span>Request your archive</span></div></li>
       <li><b>Wait for the email</b><p>Strava emails you a download link, usually within a few hours. Download the ZIP it links to.</p></li>
-      <li><b>Drop it here</b><p>Drag the ZIP into the box at the top of this page. If it's very large (lots of GPS files), unzip it and drop only <strong>activities.csv</strong>. It's much faster and has everything Splits needs.</p></li>
+      <li><b>Drop it here</b><p>Drag the ZIP into the box at the top of this page, exactly as it downloaded. No need to unzip, even if it's gigabytes: Splits reads only the activity list inside and builds your recap in seconds.</p></li>
     </ol>
   </div>
 </section>
@@ -732,18 +732,60 @@ function start(acts, name, demo) {
   render(); $('recap').scrollIntoView({ behavior: 'smooth' });
 }
 function fail(e) { $('loadMsg').textContent = ''; $('err').textContent = e.message || String(e); $('err').classList.remove('hide'); }
+/* Reads only the files we need from a ZIP: finds the central directory at the end,
+   then slices out just activities.csv and profile.csv. Works on multi-GB archives. */
+async function zipPick(file, wanted) {
+  const buf = async (a, b) => new DataView(await file.slice(a, b).arrayBuffer());
+  const u64 = (dv, o) => dv.getUint32(o, true) + dv.getUint32(o + 4, true) * 2 ** 32;
+  const tailLen = Math.min(file.size, 65557 + 20), tail = await buf(file.size - tailLen, file.size);
+  let e = -1; for (let i = tail.byteLength - 22; i >= 0; i--) if (tail.getUint32(i, true) === 0x06054b50) { e = i; break; }
+  if (e < 0) throw new Error('That ZIP looks damaged or incomplete. Try downloading it again.');
+  let count = tail.getUint16(e + 10, true), cdSize = tail.getUint32(e + 12, true), cdOff = tail.getUint32(e + 16, true);
+  if (count === 0xFFFF || cdSize === 0xFFFFFFFF || cdOff === 0xFFFFFFFF) {
+    const L = e - 20; if (L < 0 || tail.getUint32(L, true) !== 0x07064b50) throw new Error('Unsupported ZIP format.');
+    const z = await buf(u64(tail, L + 8), u64(tail, L + 8) + 56);
+    if (z.getUint32(0, true) !== 0x06064b50) throw new Error('Unsupported ZIP format.');
+    count = u64(z, 32); cdSize = u64(z, 40); cdOff = u64(z, 48);
+  }
+  const cd = await buf(cdOff, cdOff + cdSize), dec = new TextDecoder(), out = {};
+  for (let p = 0, n = 0; n < count && p + 46 <= cd.byteLength; n++) {
+    if (cd.getUint32(p, true) !== 0x02014b50) break;
+    const method = cd.getUint16(p + 10, true), nl = cd.getUint16(p + 28, true), xl = cd.getUint16(p + 30, true), cl = cd.getUint16(p + 32, true);
+    let comp = cd.getUint32(p + 20, true), size = cd.getUint32(p + 24, true), off = cd.getUint32(p + 42, true);
+    const name = dec.decode(new Uint8Array(cd.buffer, cd.byteOffset + p + 46, nl));
+    const key = wanted.find(w => new RegExp('(^|/)' + w.replace('.', '\\.') + '$', 'i').test(name));
+    if (key && !out[key]) {
+      for (let x = p + 46 + nl, end = x + xl; x + 4 <= end;) {
+        const id = cd.getUint16(x, true), len = cd.getUint16(x + 2, true);
+        if (id === 1) { let q = x + 4; if (size === 0xFFFFFFFF) { size = u64(cd, q); q += 8; } if (comp === 0xFFFFFFFF) { comp = u64(cd, q); q += 8; } if (off === 0xFFFFFFFF) off = u64(cd, q); }
+        x += 4 + len;
+      }
+      const lh = await buf(off, off + 30), start = off + 30 + lh.getUint16(26, true) + lh.getUint16(28, true), data = file.slice(start, start + comp);
+      if (method === 0) out[key] = await data.text();
+      else if (method === 8) {
+        if (!window.DecompressionStream) throw new Error('This browser is too old to open the ZIP. Unzip it and drop activities.csv instead.');
+        out[key] = await new Response(data.stream().pipeThrough(new DecompressionStream('deflate-raw'))).text();
+      } else throw new Error('That ZIP uses a compression this page can\'t read. Unzip it and drop activities.csv instead.');
+    }
+    p += 46 + nl + xl + cl;
+  }
+  return out;
+}
 async function loadFile(f) {
   try {
     $('err').classList.add('hide'); $('loadMsg').textContent = `Reading ${f.name}…`;
     let text, first = '';
     if (/\.zip$/i.test(f.name)) {
-      if (!window.JSZip) throw new Error('The ZIP reader didn\'t load. Unzip the archive and drop activities.csv instead.');
-      const z = await JSZip.loadAsync(f), files = Object.values(z.files);
-      const e = files.find(x => /(^|\/)activities\.csv$/i.test(x.name));
-      if (!e) throw new Error("Couldn't find activities.csv in that ZIP. Is it the archive Strava emailed you?");
-      text = await e.async('string');
-      const p = files.find(x => /(^|\/)profile\.csv$/i.test(x.name));
-      if (p) { const rows = parseCSV(await p.async('string')), h = rows[0].map(x => x.trim().toLowerCase()), i = h.indexOf('first name'); if (i >= 0 && rows[1]) first = (rows[1][i] || '').trim(); }
+      let got;
+      try { got = await zipPick(f, ['activities.csv', 'profile.csv']); }
+      catch (err) {
+        if (!window.JSZip || f.size > 800e6) throw err;
+        const z = await JSZip.loadAsync(f), files = Object.values(z.files); got = {};
+        for (const w of ['activities.csv', 'profile.csv']) { const x = files.find(e => e.name.toLowerCase().endsWith(w) && (e.name.length === w.length || e.name[e.name.length - w.length - 1] === '/')); if (x) got[w] = await x.async('string'); }
+      }
+      if (!got['activities.csv']) throw new Error("Couldn't find activities.csv in that ZIP. Is it the archive Strava emailed you?");
+      text = got['activities.csv'];
+      if (got['profile.csv']) { const rows = parseCSV(got['profile.csv']), h = rows[0].map(x => x.trim().toLowerCase()), i = h.indexOf('first name'); if (i >= 0 && rows[1]) first = (rows[1][i] || '').trim(); }
     } else text = await f.text();
     start(parseActivities(text), first || 'You', false);
   } catch (e) { fail(e); }
