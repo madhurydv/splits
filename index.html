@@ -135,6 +135,7 @@ label.drop input{position:absolute;opacity:0;width:1px;height:1px}
 .nav.l{left:max(0px,calc(50% - min(170px,39vw) - 64px))}.nav.r{right:max(0px,calc(50% - min(170px,39vw) - 64px))}
 @media(max-width:600px){.nav{display:none}}
 .acts{justify-content:center}
+.snd{display:flex;gap:8px;align-items:center;font-size:14px;font-weight:700;color:var(--mut)}.snd select{min-height:44px;border:2px solid var(--line);border-radius:12px;padding:8px 12px;background:var(--panel);color:var(--ink)}.songname{font-size:14px;color:var(--mut)}
 .status{text-align:center;color:var(--mut);font-size:14px;min-height:1.5em}
 .quote{text-align:center;font-size:clamp(20px,2.6vw,26px);font-weight:800;max-width:30em;margin:6px auto 0;text-wrap:balance}
 .sample{text-align:center;font-size:13px;color:var(--mut)}
@@ -162,6 +163,11 @@ label.drop input{position:absolute;opacity:0;width:1px;height:1px}
       <button class="btn" id="dlAll" type="button">Download full recap (ZIP)</button>
       <button class="btn" id="copy" type="button">Copy share text</button>
       <button class="btn" id="crewOut" type="button">Export my crew file</button>
+    </div>
+    <div class="row acts">
+      <label class="snd">Soundtrack <select id="music"><option value="beat">Splits beat (original)</option><option value="own">My own song…</option><option value="none">No music</option></select></label>
+      <input type="file" id="song" accept="audio/*" class="hide">
+      <span class="songname" id="songName"></span>
     </div>
     <div class="status" id="status" aria-live="polite"></div>
     <p class="quote" id="quote"></p>
@@ -586,6 +592,44 @@ function demoTwoYears(y) { return demoCSV(y - 1, 0.8) + '\n' + demoCSV(y).split(
 
 if (typeof module !== 'undefined') module.exports = { demoTwoYears, parseActivities, computeRecap, crewSummary, demoCSV, yearsOf, parseCSV, parseDate };
 
+/* ===== Splits beat: an original synth loop, built with Web Audio ===== */
+const BPM = 128, BEAT = 60 / BPM, BAR = BEAT * 4, CARD_SEC = BAR * 2;
+const PROG = [[57, 60, 64], [53, 57, 60], [48, 52, 55], [55, 59, 62]]; // Am F C G
+const hz = m => 440 * 2 ** ((m - 69) / 12);
+function noiseBuf(ctx) {
+  const b = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate), d = b.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  return b;
+}
+function env(ctx, g, t, a, peak, dec) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + dec); }
+function splitsBeat(ctx, out, t0, dur) {
+  const master = ctx.createGain(), comp = ctx.createDynamicsCompressor();
+  comp.threshold.value = -14; comp.ratio.value = 4; master.connect(comp); comp.connect(out);
+  master.gain.setValueAtTime(0.0001, t0); master.gain.exponentialRampToValueAtTime(0.8, t0 + 0.6);
+  master.gain.setValueAtTime(0.8, t0 + dur - 1.6); master.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  const nb = noiseBuf(ctx), bars = Math.ceil(dur / BAR);
+  const kick = t => { const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.14); env(ctx, g, t, 0.004, 0.9, 0.32); o.connect(g); g.connect(master); o.start(t); o.stop(t + 0.4); };
+  const noise = (t, type, f, peak, dec) => { const s = ctx.createBufferSource(), fl = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = nb; fl.type = type; fl.frequency.value = f; env(ctx, g, t, 0.002, peak, dec); s.connect(fl); fl.connect(g); g.connect(master); s.start(t, Math.random() * 0.5); s.stop(t + dec + 0.05); };
+  const tone = (t, f, len, type, peak, cut, a = 0.01) => { const o = ctx.createOscillator(), fl = ctx.createBiquadFilter(), g = ctx.createGain(); o.type = type; o.frequency.value = f; fl.type = 'lowpass'; fl.frequency.value = cut; env(ctx, g, t, a, peak, len); o.connect(fl); fl.connect(g); g.connect(master); o.start(t); o.stop(t + a + len + 0.05); };
+  for (let b = 0; b < bars; b++) {
+    const tb = t0 + b * BAR; if (tb > t0 + dur) break;
+    const ch = PROG[b % 4], intro = b < 2, outro = tb > t0 + dur - BAR;
+    for (const m of ch) { tone(tb, hz(m), BAR * 0.95, 'sawtooth', 0.045, intro ? 700 + b * 500 : 1900, 0.25); tone(tb, hz(m + 12), BAR * 0.9, 'triangle', 0.03, 3000, 0.3); }
+    for (let i = 0; i < 4; i++) {
+      const t = tb + i * BEAT;
+      if (!intro) kick(t);
+      if (!intro && (i === 1 || i === 3)) noise(t, 'bandpass', 1800, 0.35, 0.16);
+      noise(t + BEAT / 2, 'highpass', 7500, intro ? 0.08 : 0.16, 0.05);
+      if (!intro && !outro) { tone(t, hz(ch[0] - 24), BEAT * 0.4, 'sawtooth', 0.3, 520); tone(t + BEAT / 2, hz(ch[0] - 12), BEAT * 0.35, 'sawtooth', 0.22, 620); }
+    }
+    if (b >= 4 && !outro) {
+      const arp = [ch[0], ch[1], ch[2], ch[0] + 12, ch[2], ch[1], ch[0] + 12, ch[2] + 12];
+      for (let i = 0; i < 16; i++) tone(tb + i * BEAT / 4, hz(arp[i % 8] + 12), 0.12, 'square', 0.035, 2600, 0.003);
+    }
+  }
+  return master;
+}
+
 </script>
 <script>
 {
@@ -852,43 +896,74 @@ $('share').onclick = async () => {
     await navigator.share({ files: [f], text: S.quote }); say(''); }
   catch (e) { if (e && e.name !== 'AbortError') say('Sharing didn\'t work here, so try Download instead.'); else say(''); }
 };
+/* sound */
+let AC = null, SONG = null, live = null;
+function getAC() { if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume(); return AC; }
+function startSound(ctx, dest, t0, dur) {
+  const m = $('music').value;
+  if (m === 'beat') return splitsBeat(ctx, dest, t0, dur);
+  if (m === 'own' && SONG) {
+    const src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = SONG; src.loop = SONG.duration < dur;
+    g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(1, t0 + 0.8);
+    g.gain.setValueAtTime(1, t0 + dur - 2); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    src.connect(g); g.connect(dest); src.start(t0); src.stop(t0 + dur + 0.1); return g;
+  }
+  return null;
+}
+function stopSound(node) { if (!node || !AC) return; try { node.gain.cancelScheduledValues(AC.currentTime); node.gain.setTargetAtTime(0.0001, AC.currentTime, 0.08); setTimeout(() => { try { node.disconnect(); } catch (e) {} }, 700); } catch (e) {} }
+$('music').onchange = () => { if ($('music').value === 'own' && !SONG) $('song').click(); };
+$('song').onchange = async e => {
+  const f = e.target.files[0]; if (!f) { if (!SONG) $('music').value = 'beat'; return; }
+  try { say('Loading your song…'); SONG = await getAC().decodeAudioData(await f.arrayBuffer()); $('songName').textContent = f.name; $('music').value = 'own'; say('Your song is ready. It plays with the story and goes into the video.'); }
+  catch (err) { SONG = null; $('music').value = 'beat'; say('Couldn\'t read that audio file. Try an MP3 or M4A.'); }
+};
 /* auto-play */
 let playT = null;
-function stopPlay() { clearInterval(playT); playT = null; $('play').textContent = '▶ Play story'; $('play').setAttribute('aria-pressed', 'false'); }
+function stopPlay() { clearInterval(playT); playT = null; stopSound(live); live = null; $('play').textContent = '▶ Play story'; $('play').setAttribute('aria-pressed', 'false'); }
 $('play').onclick = () => {
   if (playT) return stopPlay();
-  if (S.idx >= $('reel').children.length - 1) go(0);
+  const n = $('reel').children.length;
+  if (S.idx >= n - 1) go(0);
+  const left = (S.idx >= n - 1 ? n : n - S.idx) * CARD_SEC;
+  try { const ctx = getAC(); live = startSound(ctx, ctx.destination, ctx.currentTime + 0.05, left); } catch (e) { live = null; }
   $('play').textContent = '❚❚ Pause'; $('play').setAttribute('aria-pressed', 'true');
-  playT = setInterval(() => { if (S.idx >= $('reel').children.length - 1) return stopPlay(); go(S.idx + 1); }, 3500);
+  playT = setInterval(() => { if (S.idx >= $('reel').children.length - 1) return stopPlay(); go(S.idx + 1); }, CARD_SEC * 1000);
 };
 /* video export */
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 $('dlVid').onclick = async () => {
-  const cards = [...$('reel').querySelectorAll('.card')];
+  const cards = [...$('reel').querySelectorAll('.card')], withSound = $('music').value !== 'none';
+  let ctx = null;
+  try { if (withSound) ctx = getAC(); } catch (e) {}
   try {
     if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) throw new Error('This browser can\'t record video. Try Chrome, Edge or Safari.');
-    const mime = ['video/mp4;codecs=avc1.42E01E', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(t => MediaRecorder.isTypeSupported(t));
+    const types = (ctx ? ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus'] : []).concat(['video/mp4;codecs=avc1.42E01E', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm']);
+    const mime = types.find(t => MediaRecorder.isTypeSupported(t));
     if (!mime) throw new Error('This browser can\'t record video. Try Chrome, Edge or Safari.');
     $('dlVid').disabled = true; stopPlay();
     const imgs = [];
     for (let i = 0; i < cards.length; i++) { say(`Rendering card ${i + 1} of ${cards.length}…`); imgs.push(await createImageBitmap(await cardBlob(cards[i]))); }
     const cv = document.createElement('canvas'); cv.width = 1080; cv.height = 1920; const cx = cv.getContext('2d');
     cx.drawImage(imgs[0], 0, 0, 1080, 1920);
-    const rec = new MediaRecorder(cv.captureStream(30), { mimeType: mime, videoBitsPerSecond: 8e6 }), chunks = [];
+    const tracks = cv.captureStream(30).getVideoTracks();
+    let dest = null, snd = null;
+    if (ctx && /opus|mp4a/.test(mime)) { dest = ctx.createMediaStreamDestination(); tracks.push(...dest.stream.getAudioTracks()); }
+    const rec = new MediaRecorder(new MediaStream(tracks), { mimeType: mime, videoBitsPerSecond: 8e6 }), chunks = [];
     rec.ondataavailable = e => e.data.size && chunks.push(e.data);
     const done = new Promise(r => { rec.onstop = r; });
     rec.start(250);
-    const HOLD = 2600, FADE = 400;
+    const FADE = 400, HOLD = CARD_SEC * 1000 - FADE;
+    if (dest) snd = startSound(ctx, dest, ctx.currentTime + 0.02, imgs.length * CARD_SEC);
     for (let i = 0; i < imgs.length; i++) {
       say(`Recording card ${i + 1} of ${imgs.length}…`);
-      const t0 = performance.now(), len = i === imgs.length - 1 ? HOLD + 800 : HOLD + FADE;
+      const t0 = performance.now(), len = HOLD + FADE;
       for (let t = 0; t < len; t = performance.now() - t0) {
         cx.globalAlpha = 1; cx.drawImage(imgs[i], 0, 0, 1080, 1920);
         if (t > HOLD && i < imgs.length - 1) { cx.globalAlpha = Math.min(1, (t - HOLD) / FADE); cx.drawImage(imgs[i + 1], 0, 0, 1080, 1920); }
         await sleep(33);
       }
     }
-    rec.stop(); await done;
+    rec.stop(); await done; if (snd) try { snd.disconnect(); } catch (e) {}
     const ext = mime.includes('mp4') ? 'mp4' : 'webm';
     say('Saving video…'); await save(new Blob(chunks, { type: mime.split(';')[0] }), `${fileBase()}.${ext}`, false);
   } catch (e) { say(e.message); } finally { $('dlVid').disabled = false; }
